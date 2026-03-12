@@ -6,10 +6,12 @@ import kotlin.io.encoding.Base64
 import kotlin.io.path.createParentDirectories
 import kotlin.io.path.outputStream
 import me.modmuss50.mpp.ReleaseType
+import proguard.gradle.ProGuardTask
 
 buildscript {
     dependencies {
         classpath("com.google.guava:guava:33.5.0-jre")
+        classpath("com.guardsquare:proguard-gradle:7.8.2")
     }
 }
 
@@ -67,9 +69,10 @@ dependencies {
     testRuntimeOnly("org.apache.logging.log4j:log4j-core:2.25.3")
 }
 
+val stubPackageName = "PY4SUn3ICyuvXOlkDwoG0"
 forgeInitInjector {
     modId = "enchlevellangpatch"
-    stubPackage = "I_CDNx2L8vzK6E5HtDsRJ"
+    stubPackage = stubPackageName
     setClientEntrypoint("xland/mcmod/enchlevellangpatch/impl/LangPatchImpl")
     neoFlag("pre_20_5", "post_20_5")
 }
@@ -153,6 +156,28 @@ tasks.jar {
         "Implementation-Timestamp" to Instant.now(),
         "MixinConfigs"             to "ellp-forge.mixins.json", // for Forge FML
     )
+}
+
+val optimizedJarPath: Provider<RegularFile> = layout.buildDirectory.dir("tmp").flatMap {
+    it.file(provider { "langpatch-optimized-${project.version}.jar" })
+}
+
+val proguardJar by tasks.registering(ProGuardTask::class) {
+    configuration(project.file("config.pro"))
+    injars(tasks.jar)
+    outjars(optimizedJarPath)
+    libraryjars(providers.systemProperty("java.home").map {
+        // Guaranteed to compile with JDK >=17
+        "$it/jmods"
+    })
+    libraryjars(configurations.compileClasspath)
+    dontwarn(stubPackageName.replace('/', '.') + ".**")
+    dontwarn("java.lang.invoke.MethodHandle")
+    printmapping(optimizedJarPath.map { it.asFile.resolveSibling("langpatch-optimized-${project.version}.txt") })
+}
+
+tasks.build {
+    dependsOn(proguardJar)
 }
 
 //<editor-fold desc="Template Packs" defaultstate="collapsed">
