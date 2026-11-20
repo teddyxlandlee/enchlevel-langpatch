@@ -144,16 +144,32 @@ tasks.processResources {
 
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
-    if (JavaVersion.current().isJava9Compatible) {
-        options.release.set(8)
-    }
+    options.release.set(8)
 }
+
+val java25 = sourceSets.create("java25") {
+    java.srcDir("src/java25/java")
+}
+
+tasks.getByName("compileJava25Java", JavaCompile::class) {
+    javaCompiler = javaToolchains.compilerFor {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+    options.release.set(25)
+}
+
+configurations.getByName(java25.compileClasspathConfigurationName).extendsFrom(configurations.compileClasspath)
 
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(17)
     }
     withSourcesJar()
+}
+
+tasks.jar {
+    dependsOn(java25.classesTaskName)
+    from(java25.output)
 }
 
 tasks.javadoc {
