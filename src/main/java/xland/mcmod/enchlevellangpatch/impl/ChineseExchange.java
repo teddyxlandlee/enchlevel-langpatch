@@ -4,7 +4,7 @@ import org.intellij.lang.annotations.MagicConstant;
 import org.jetbrains.annotations.Range;
 import org.jetbrains.annotations.VisibleForTesting;
 
-final class ChineseExchange {
+public final class ChineseExchange {
     private final NumResultCacheMap cacheMap = new NumResultCacheMap();
 
     private final String[] digitUnits;
@@ -14,7 +14,7 @@ final class ChineseExchange {
     private final String zeroString;
     private final boolean omitLeadingOneInTen;
 
-    static final int NORMAL = 0, UPPER = 1;
+    public static final int NORMAL = 0, UPPER = 1;
 
     private static final class Lazy {
         static final ChineseExchange[] EXCHANGES = {
@@ -85,7 +85,7 @@ final class ChineseExchange {
     }
 
     /**
-     * Converts a non-negative integer to Chinese numerals, using the LRU cache.
+     * Converts a non-negative integer to Chinese numerals, using the FIFO cache.
      */
     String numberToChinese(int num) {
         return cacheMap.computeIfAbsent(num, this::numberToChinese0);

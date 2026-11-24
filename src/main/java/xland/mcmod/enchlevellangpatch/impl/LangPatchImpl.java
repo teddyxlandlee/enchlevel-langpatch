@@ -117,7 +117,8 @@ public final class LangPatchImpl {
         // ValueTableHolder will remain unused if cache check is disabled.
         if (Debug.CACHE_CHECK != Debug.CACHE_CHECK_DISABLED) {
             Preconditions.checkState(
-                    "I".equals(EnchantmentLevelLangPatch.intToRoman(1)),
+                    "I".equals(EnchantmentLevelLangPatch.intToRoman(1)) &&
+                    "一".equals(EnchantmentLevelLangPatch.intToChinese(1, false)),
                     "Corrupted Roman/Chinese Map"
             );
         }

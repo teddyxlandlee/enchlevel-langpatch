@@ -8,6 +8,7 @@ import org.jetbrains.annotations.Unmodifiable;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.NullUnmarked;
 import org.jspecify.annotations.Nullable;
+import xland.mcmod.enchlevellangpatch.impl.ChineseExchange;
 import xland.mcmod.enchlevellangpatch.impl.LangPatchImpl;
 import xland.mcmod.enchlevellangpatch.impl.NamespacedKey;
 import xland.mcmod.enchlevellangpatch.impl.NumberFormatUtil;
@@ -53,6 +54,63 @@ public interface EnchantmentLevelLangPatch {
     @NullUnmarked
     static String intToRoman(@Range(from = 1, to = 3998) int num) {
         return NumberFormatUtil.intToRoman(num);
+    }
+
+    /**
+     * Converts a non-negative integer to Chinese numerals.
+     *
+     * <p>This overload uses the same shared memoization cache as the mod's
+     * enchantment-level rendering, and is equivalent to
+     * {@link #intToChinese(int, boolean, boolean) intToChinese(num, upper, true)}.
+     * The cache is bounded and thread-safe, so repeated conversions of the same
+     * values are cheap. If you convert many mostly-unique values, consider the
+     * three-argument overload with {@code enableCache} set to {@code false} to
+     * avoid polluting the shared cache.</p>
+     *
+     * @param num the non-negative integer to convert
+     * @param upper whether to use uppercase (financial) Chinese numerals such as
+     *              {@code 壹} and {@code 貳}, instead of the common forms such
+     *              as {@code 一} and {@code 二}
+     * @return the Chinese numeral representation of {@code num}; never
+     *         {@code null}
+     * @throws IllegalArgumentException if {@code num} is negative
+     * @see #intToChinese(int, boolean, boolean)
+     */
+    @API(status = API.Status.EXPERIMENTAL)
+    static String intToChinese(@Range(from = 0, to = Integer.MAX_VALUE) int num, boolean upper) {
+        return intToChinese(num, upper, true);
+    }
+
+    /**
+     * Converts a non-negative integer to Chinese numerals, optionally using the
+     * shared memoization cache.
+     *
+     * <p>The cache is bounded and thread-safe. Caching is recommended when the
+     * same values are converted repeatedly, for example once per frame while
+     * rendering a tooltip. For one-off or mostly-unique values above the
+     * precomputed table range, passing {@code false} avoids cache pollution and
+     * is usually faster. Disabling the cache only disables the shared
+     * memoization cache; the precomputed table for values below {@code 256} is
+     * still used.</p>
+     *
+     * @param num the non-negative integer to convert
+     * @param upper whether to use uppercase (financial) Chinese numerals such as
+     *              {@code 壹} and {@code 貳}, instead of the common forms such
+     *              as {@code 一} and {@code 二}
+     * @param enableCache whether to use the shared memoization cache
+     * @return the Chinese numeral representation of {@code num}; never
+     *         {@code null}
+     * @throws IllegalArgumentException if {@code num} is negative
+     * @see #intToChinese(int, boolean)
+     */
+    @API(status = API.Status.EXPERIMENTAL)
+    static String intToChinese(@Range(from = 0, to = Integer.MAX_VALUE) int num, boolean upper, boolean enableCache) {
+        int format = upper ? ChineseExchange.UPPER : ChineseExchange.NORMAL;
+        if (enableCache || num < 256) {
+            return ChineseExchange.numberToChinese(num, format);
+        } else {
+            return ChineseExchange.numberToChineseCacheless(num, format);
+        }
     }
     
     /**

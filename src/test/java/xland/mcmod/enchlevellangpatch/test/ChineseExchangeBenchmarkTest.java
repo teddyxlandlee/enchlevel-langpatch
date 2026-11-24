@@ -13,279 +13,176 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.IntFunction;
 import java.util.random.RandomGenerator;
 
-public class ChineseExchangeBenchmarkTest {
+/**
+ * Micro-benchmarks for {@code ChineseExchange}.
+ *
+ * <p>These are not correctness tests: they only print timings and are meant to
+ * be run manually. All inputs are pre-generated so random number generation is
+ * not part of the measured code.</p>
+ */
+public final class ChineseExchangeBenchmarkTest {
+    /**
+     * Must match {@code ChineseExchange.NORMAL}.
+     */
     private static final int NORMAL = 0;
 
-    private static final int DATA_SIZE = 4096;
-    private static final int DATA_CACHED_SIZE = DATA_SIZE * 4;
+    /**
+     * {@code ChineseExchange} bypasses the cache below this value.
+     */
+    private static final int CACHE_THRESHOLD = 256;
+
     private static final int WARMUP_ROUNDS = 5;
     private static final int MEASURE_ROUNDS = 5;
     private static final int ITERATIONS = 1_000_000;
 
-    private static final MethodHandle CACHELESS;
-    private static final MethodHandle CACHED;
+    private static final int[] THREAD_COUNTS = {2, 4, 8};
+    private static final int CONCURRENT_WARMUP_ROUNDS = 3;
+    private static final int CONCURRENT_MEASURE_ROUNDS = 5;
+    private static final int CONCURRENT_ITERATIONS = 250_000;
 
+    /**
+     * Number of item slots rendered in one frame.
+     */
+    private static final int FRAME_WIDTH = 64;
+
+    /**
+     * Number of distinct levels used by every frame. Consecutive frames touch
+     * the same hot set (possibly in a different order), so the same values are
+     * requested over and over again.
+     */
+    private static final int HOT_VALUE_COUNT = 16;
+
+    /**
+     * A tooltip usually has a handful of lines, each rendered once per frame.
+     * With one value per line, this profile only hits if entries survive from
+     * one frame to the next (there is no repetition inside a frame).
+     */
+    private static final int TOOLTIP_LINE_COUNT = 8;
+
+    private static final MethodHandle CACHELESS = lookup("numberToChineseCacheless");
+    private static final MethodHandle CACHED = lookup("numberToChinese");
+
+    private static final int[] DISTINCT_INPUTS =
+            createDistinctInputs(ITERATIONS, 0x12345678L);
+    private static final int[] FRAME_INPUTS =
+            createFrameInputs(ITERATIONS, FRAME_WIDTH, HOT_VALUE_COUNT, 0x0BADF00DL);
+    private static final int[] TOOLTIP_INPUTS =
+            createFrameInputs(
+                    ITERATIONS,
+                    TOOLTIP_LINE_COUNT,
+                    TOOLTIP_LINE_COUNT,
+                    0x7A110BEEL
+            );
+    private static final int[] CONCURRENT_FRAME_INPUTS =
+            createFrameInputs(
+                    CONCURRENT_ITERATIONS,
+                    FRAME_WIDTH,
+                    HOT_VALUE_COUNT,
+                    0x0BADF00DL
+            );
+    private static final int[] CONCURRENT_TOOLTIP_INPUTS =
+            createFrameInputs(
+                    CONCURRENT_ITERATIONS,
+                    TOOLTIP_LINE_COUNT,
+                    TOOLTIP_LINE_COUNT,
+                    0x7A110BEEL
+            );
+
+    /**
+     * Prevents dead-code elimination.
+     */
     @SuppressWarnings("unused")
-    private static volatile String blackhole;
+    private static volatile Object blackhole;
 
-    static {
+    @Test
+    public void benchmarkCacheless() throws Throwable {
+        runSequential("cacheless", CACHELESS, DISTINCT_INPUTS);
+    }
+
+    @Test
+    public void benchmarkCachedMiss() throws Throwable {
+        runSequential("cached / all distinct", CACHED, DISTINCT_INPUTS);
+    }
+
+    @Test
+    public void benchmarkCachedFrameReuse() throws Throwable {
+        runSequential("cached / frame reuse", CACHED, FRAME_INPUTS);
+    }
+
+    @Test
+    public void benchmarkCachedTooltip() throws Throwable {
+        runSequential("cached / tooltip lines", CACHED, TOOLTIP_INPUTS);
+    }
+
+    @Test
+    public void benchmarkConcurrentCacheless() throws Throwable {
+        runConcurrent("cacheless", CACHELESS,
+                ChineseExchangeBenchmarkTest::createConcurrentDistinctInputs);
+    }
+
+    @Test
+    public void benchmarkConcurrentCachedMiss() throws Throwable {
+        runConcurrent("cached / all distinct", CACHED,
+                ChineseExchangeBenchmarkTest::createConcurrentDistinctInputs);
+    }
+
+    @Test
+    public void benchmarkConcurrentCachedFrameReuse() throws Throwable {
+        runConcurrent("cached / frame reuse", CACHED,
+                ChineseExchangeBenchmarkTest::createConcurrentFrameInputs);
+    }
+
+    @Test
+    public void benchmarkConcurrentCachedTooltip() throws Throwable {
+        runConcurrent("cached / tooltip lines", CACHED,
+                ChineseExchangeBenchmarkTest::createConcurrentTooltipInputs);
+    }
+
+    private static MethodHandle lookup(String methodName) {
         try {
-            Class<?> clazz = Class.forName(
+            Method method = Class.forName(
                     "xland.mcmod.enchlevellangpatch.impl.ChineseExchange"
-            );
-
-            Method method = clazz.getDeclaredMethod(
-                    "numberToChineseCacheless", int.class, int.class
-            );
+            ).getDeclaredMethod(methodName, int.class, int.class);
             method.setAccessible(true);
-            CACHELESS = MethodHandles.lookup().unreflect(method);
-
-            method = clazz.getDeclaredMethod(
-                    "numberToChinese", int.class, int.class
-            );
-            method.setAccessible(true);
-            CACHED = MethodHandles.lookup().unreflect(method);
+            return MethodHandles.lookup().unreflect(method);
         } catch (ReflectiveOperationException e) {
             throw new ExceptionInInitializerError(e);
         }
     }
 
-    /**
-     * Pre-generated inputs to avoid including random number generation
-     * in the benchmark.
-     * <p>
-     * All values are >= 256, bypassing ValueTableHolder's range.
-     */
-    private static final int[] INPUTS = createInputs();
-
-    private static int[] createInputs() {
-        int[] inputs = new int[DATA_SIZE];
-        RandomGenerator.SplittableGenerator random = new SplittableRandom(0x12345678L);
-
-        for (int i = 0; i < inputs.length; i++) {
-            inputs[i] = random.nextInt(256, Integer.MAX_VALUE);
-        }
-
-        return inputs;
-    }
-
-    private static final int[] INPUTS_CACHED = createInputsCached();
-
-    private static int[] createInputsCached() {
-        int[] cachedInputs = Arrays.copyOf(INPUTS, DATA_CACHED_SIZE);
-        for (int i = INPUTS.length; i < DATA_CACHED_SIZE; i++) {
-            int sourceIndex = i & 15;
-            cachedInputs[i] = INPUTS[sourceIndex];
-        }
-        // shuffle
-        RandomGenerator.SplittableGenerator random = new SplittableRandom(0x1145141919810L);
-        for (int i = cachedInputs.length; i > 1; i--) {
-            swap(cachedInputs, i - 1, random.nextInt(i));
-        }
-        return cachedInputs;
-    }
-
-    private static void swap(int[] arr, int i, int j) {
-        int x = arr[i];
-        arr[i] = arr[j];
-        arr[j] = x;
-    }
-
-    private static final int MISS_DATA_SIZE = 65536;
-    private static final int[] INPUTS_MISS = createMissInputs();
-
-    private static int[] createMissInputs() {
-        int[] inputs = new int[MISS_DATA_SIZE];
-
-        long span = (long) Integer.MAX_VALUE - 256;
-
-        for (int i = 0; i < inputs.length; i++) {
-            inputs[i] = (int) (256L + span * i / (inputs.length - 1));
-        }
-
-        // Shuffle
-        SplittableRandom random = new SplittableRandom(0x987654321L);
-        for (int i = inputs.length; i > 1; i--) {
-            swap(inputs, i - 1, random.nextInt(i));
-        }
-
-        return inputs;
-    }
-
-    private static void printConfigurations(String variant) {
-        System.out.printf("ChineseExchange %s benchmark%n", variant);
-        System.out.println("Iterations per round: " + ITERATIONS);
-        System.out.println("Measurement rounds: " + MEASURE_ROUNDS);
-    }
-
-    @Test
-    public void benchmarkCacheless() throws Throwable {
-        benchmarkImpl(CACHELESS, "cacheless", INPUTS_MISS);
-    }
-
-    @Test
-    public void benchmarkCached() throws Throwable {
-        benchmarkImpl(CACHED, "cached", INPUTS_CACHED);
-    }
-
-    @Test
-    public void benchmarkMiss() throws Throwable {
-        benchmarkImpl(CACHED, "miss", INPUTS_MISS);
-    }
-
-    private static void benchmarkImpl(MethodHandle benchmark, String variant, int[] inputs) throws Throwable {
-        System.out.printf("Running %s benchmark%n", variant);
-
-        // Warmup
-        for (int i = 0; i < WARMUP_ROUNDS; i++) {
-            runBenchmark(benchmark, inputs);
-        }
-
-        printConfigurations(variant);
-
-        long totalTime = 0;
-        // Measurement
-        for (int i = 0; i < MEASURE_ROUNDS; i++) {
-            long start = System.nanoTime();
-
-            runBenchmark(benchmark, inputs);
-
-            long elapsed = System.nanoTime() - start;
-            totalTime += elapsed;
-
-            double nsPerOp = (double) elapsed / ITERATIONS;
-
-            System.out.printf(
-                    "Round %d: %.2f ns/op%n",
-                    i + 1,
-                    nsPerOp
-            );
-        }
-
-        System.out.printf(
-                "Average: %.2f ns/op%n",
-                (double) totalTime / (MEASURE_ROUNDS * ITERATIONS)
+    private static void runSequential(
+            String label,
+            MethodHandle handle,
+            int[] inputs
+    ) throws Throwable {
+        measure(
+                label + " (sequential)",
+                inputs.length,
+                WARMUP_ROUNDS,
+                MEASURE_ROUNDS,
+                () -> blackhole = runIterations(handle, inputs)
         );
     }
 
-    private static void runBenchmark(MethodHandle handle, int[] inputs) throws Throwable {
-        String result = null;
-
-        for (int i = 0; i < ITERATIONS; i++) {
-            int num = inputs[i & (inputs.length - 1)];
-
-            result = (String) handle.invokeExact(num, NORMAL);
-        }
-
-        // Prevent dead-code elimination.
-        blackhole = result;
-    }
-
-    // concurrent
-    private static final int[] THREAD_COUNTS = {2, 4, 8};
-
-    private static final int CONCURRENT_WARMUP_ROUNDS = 3;
-    private static final int CONCURRENT_MEASURE_ROUNDS = 5;
-    private static final int CONCURRENT_ITERATIONS = 250_000;
-
-    @Test
-    public void benchmarkConcurrentCacheless() throws Throwable {
-        benchmarkConcurrent(CACHELESS, "cacheless", false);
-    }
-
-    @Test
-    public void benchmarkConcurrentMiss() throws Throwable {
-        benchmarkConcurrent(CACHED, "miss", true);
-    }
-
-    @Test
-    public void benchmarkConcurrentCached() throws Throwable {
-        benchmarkConcurrent(CACHED, "cached", false);
-    }
-
-    private static int[][] createConcurrentMissInputs(int threadCount) {
-        int[][] inputs = new int[threadCount][MISS_DATA_SIZE];
-
-        long totalSize = (long) threadCount * MISS_DATA_SIZE;
-        long span = (long) Integer.MAX_VALUE - 256;
-
-        for (int thread = 0; thread < threadCount; thread++) {
-            for (int i = 0; i < MISS_DATA_SIZE; i++) {
-                long ordinal = (long) thread * MISS_DATA_SIZE + i;
-
-                inputs[thread][i] = (int) (
-                        256L + span * ordinal / totalSize
-                );
-            }
-        }
-
-        return inputs;
-    }
-
-    private static int[][] createConcurrentCachedInputs(int threadCount) {
-        int[][] inputs = new int[threadCount][];
-
-        // All threads share the same cached working set.
-        Arrays.fill(inputs, INPUTS_CACHED);
-
-        return inputs;
-    }
-
-    private static void benchmarkConcurrent(
-            MethodHandle benchmark,
-            String variant,
-            boolean miss
+    private static void runConcurrent(
+            String label,
+            MethodHandle handle,
+            IntFunction<int[][]> inputsFactory
     ) throws Throwable {
-        System.out.printf("Running concurrent %s benchmark%n", variant);
-
         for (int threadCount : THREAD_COUNTS) {
-            int[][] inputs = miss
-                    ? createConcurrentMissInputs(threadCount)
-                    : "cached".equals(variant)
-                    ? createConcurrentCachedInputs(threadCount)
-                    : createConcurrentMissInputs(threadCount);
-
-            System.out.printf("%nThreads: %d%n", threadCount);
-
-            ExecutorService executor =
-                    Executors.newFixedThreadPool(threadCount);
+            int[][] inputs = inputsFactory.apply(threadCount);
+            ExecutorService executor = Executors.newFixedThreadPool(threadCount);
 
             try {
-                // Warmup
-                for (int i = 0; i < CONCURRENT_WARMUP_ROUNDS; i++) {
-                    runConcurrentBenchmark(benchmark, inputs, executor);
-                }
-
-                long totalTime = 0;
-
-                // Measurement
-                for (int i = 0; i < CONCURRENT_MEASURE_ROUNDS; i++) {
-                    long elapsed = runConcurrentBenchmark(
-                            benchmark,
-                            inputs,
-                            executor
-                    );
-
-                    totalTime += elapsed;
-
-                    double nsPerOp = (double) elapsed
-                            / (threadCount * CONCURRENT_ITERATIONS);
-
-                    System.out.printf(
-                            "Round %d: %.2f ns/op%n",
-                            i + 1,
-                            nsPerOp
-                    );
-                }
-
-                System.out.printf(
-                        "Average: %.2f ns/op%n",
-                        (double) totalTime
-                                / (CONCURRENT_MEASURE_ROUNDS
-                                * threadCount
-                                * CONCURRENT_ITERATIONS)
+                measure(
+                        label + " (concurrent, threads=" + threadCount + ")",
+                        (long) threadCount * CONCURRENT_ITERATIONS,
+                        CONCURRENT_WARMUP_ROUNDS,
+                        CONCURRENT_MEASURE_ROUNDS,
+                        () -> runConcurrentRound(handle, inputs, executor)
                 );
             } finally {
                 executor.shutdown();
@@ -293,7 +190,18 @@ public class ChineseExchangeBenchmarkTest {
         }
     }
 
-    private static long runConcurrentBenchmark(
+    private static String runIterations(MethodHandle handle, int[] inputs)
+            throws Throwable {
+        String result = null;
+
+        for (int input : inputs) {
+            result = (String) handle.invokeExact(input, NORMAL);
+        }
+
+        return result;
+    }
+
+    private static void runConcurrentRound(
             MethodHandle handle,
             int[][] inputs,
             ExecutorService executor
@@ -314,38 +222,164 @@ public class ChineseExchangeBenchmarkTest {
 
                 try {
                     start.await();
-
-                    int[] threadInputs = inputs[threadIndex];
-                    String result = null;
-
-                    for (int i = 0; i < CONCURRENT_ITERATIONS; i++) {
-                        int num = threadInputs[i & (threadInputs.length - 1)];
-                        result = (String) handle.invokeExact(num, NORMAL);
-                    }
-
-                    results[threadIndex] = result;
+                    results[threadIndex] = runIterations(
+                            handle, inputs[threadIndex]
+                    );
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new RuntimeException(e);
                 } catch (Throwable e) {
                     throw new RuntimeException(e);
                 }
             }));
         }
 
-        // Wait until every worker is ready.
+        // Wait until every worker is ready, then let them run.
         ready.await();
-
-        long startTime = System.nanoTime();
         start.countDown();
 
-        // Wait for all workers to finish.
         for (Future<?> future : futures) {
             future.get();
         }
 
-        long elapsed = System.nanoTime() - startTime;
-
         // Keep all worker results observable.
-        blackhole = Arrays.toString(results);
+        blackhole = results;
+    }
 
-        return elapsed;
+    private static void measure(
+            String label,
+            long operationsPerRound,
+            int warmupRounds,
+            int measureRounds,
+            MeasuredAction action
+    ) throws Throwable {
+        System.out.printf("%n=== %s ===%n", label);
+        System.out.printf("Operations per round: %,d%n", operationsPerRound);
+
+        for (int i = 0; i < warmupRounds; i++) {
+            action.run();
+        }
+
+        long totalNanos = 0;
+
+        for (int i = 0; i < measureRounds; i++) {
+            long start = System.nanoTime();
+
+            action.run();
+
+            long elapsed = System.nanoTime() - start;
+            totalNanos += elapsed;
+
+            System.out.printf(
+                    "Round %d: %.2f ns/op%n",
+                    i + 1,
+                    (double) elapsed / operationsPerRound
+            );
+        }
+
+        System.out.printf(
+                "Average: %.2f ns/op%n",
+                (double) totalNanos / (operationsPerRound * measureRounds)
+        );
+    }
+
+    private static int[][] createConcurrentDistinctInputs(int threadCount) {
+        int total = threadCount * CONCURRENT_ITERATIONS;
+        int[] all = createDistinctInputs(total, 0x5DEECE66DL);
+
+        int[][] inputs = new int[threadCount][CONCURRENT_ITERATIONS];
+
+        for (int thread = 0; thread < threadCount; thread++) {
+            System.arraycopy(
+                    all,
+                    thread * CONCURRENT_ITERATIONS,
+                    inputs[thread],
+                    0,
+                    CONCURRENT_ITERATIONS
+            );
+        }
+
+        return inputs;
+    }
+
+    private static int[][] createConcurrentFrameInputs(int threadCount) {
+        return createConcurrentSharedInputs(threadCount, CONCURRENT_FRAME_INPUTS);
+    }
+
+    private static int[][] createConcurrentTooltipInputs(int threadCount) {
+        return createConcurrentSharedInputs(threadCount, CONCURRENT_TOOLTIP_INPUTS);
+    }
+
+    private static int[][] createConcurrentSharedInputs(
+            int threadCount,
+            int[] sharedInputs
+    ) {
+        int[][] inputs = new int[threadCount][];
+
+        // All threads share the same hot working set.
+        Arrays.fill(inputs, sharedInputs);
+
+        return inputs;
+    }
+
+    /**
+     * Creates {@code size} distinct values, all at or above
+     * {@link #CACHE_THRESHOLD}, in random order.
+     */
+    private static int[] createDistinctInputs(int size, long seed) {
+        if (size <= 0) {
+            return new int[0];
+        }
+
+        int[] inputs = new int[size];
+        long span = (long) Integer.MAX_VALUE - CACHE_THRESHOLD;
+
+        for (int i = 0; i < size; i++) {
+            inputs[i] = (int) (CACHE_THRESHOLD + span * i / size);
+        }
+
+        shuffle(inputs, new SplittableRandom(seed));
+
+        return inputs;
+    }
+
+    /**
+     * Creates a frame-based access pattern: every frame visits the same small
+     * set of hot values, rotating their order from frame to frame. When
+     * {@code frameWidth > hotValueCount}, each value appears several times per
+     * frame; when they are equal, entries must survive from one frame to the
+     * next to be reused.
+     */
+    private static int[] createFrameInputs(
+            int size,
+            int frameWidth,
+            int hotValueCount,
+            long seed
+    ) {
+        int[] hotValues = createDistinctInputs(hotValueCount, seed);
+        int[] inputs = new int[size];
+
+        for (int i = 0; i < size; i++) {
+            int frame = i / frameWidth;
+            int slot = i % frameWidth;
+            inputs[i] = hotValues[(slot + frame) % hotValueCount];
+        }
+
+        return inputs;
+    }
+
+    private static void shuffle(int[] values, RandomGenerator random) {
+        for (int i = values.length; i > 1; i--) {
+            int j = random.nextInt(i);
+
+            int tmp = values[i - 1];
+            values[i - 1] = values[j];
+            values[j] = tmp;
+        }
+    }
+
+    @FunctionalInterface
+    private interface MeasuredAction {
+        void run() throws Throwable;
     }
 }
