@@ -9,10 +9,6 @@ import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 import xland.mcmod.enchlevellangpatch.api.EnchantmentLevelLangPatch;
 
-import java.io.IOException;
-import java.io.InvalidObjectException;
-import java.io.ObjectInputStream;
-import java.io.Serializable;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.locks.ReadWriteLock;
@@ -20,13 +16,13 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 @API(status = API.Status.INTERNAL)
 @ThreadSafe
-public final class IndependentLangPatchRegistry implements Serializable {
+public final class IndependentLangPatchRegistry {
     private final BiMap<NamespacedKey, EnchantmentLevelLangPatch> map = HashBiMap.create();
 
     private volatile transient @Nullable ImmutableBiMap<String, EnchantmentLevelLangPatch> snapshot;
 
     private volatile boolean isFrozen;
-    private transient ReadWriteLock readWriteLock = new ReentrantReadWriteLock();
+    private final transient ReadWriteLock readWriteLock = new ReentrantReadWriteLock();
 
     private transient EnchantmentLevelLangPatch defaultValue;
     private final String registryName;
@@ -171,22 +167,5 @@ public final class IndependentLangPatchRegistry implements Serializable {
             }
         }
         return m;
-    }
-
-    private static final long serialVersionUID = 2L;
-
-    private void readObject(ObjectInputStream ois) throws IOException, ClassNotFoundException {
-        ois.defaultReadObject();
-        EnchantmentLevelLangPatch defaultValue;
-        if ((defaultValue = map.get(DEFAULT_KEY)) == null) {
-            throw new InvalidObjectException("default entry is absent");
-        }
-
-        this.readWriteLock = new ReentrantReadWriteLock();
-
-        if (isFrozen) {
-            snapshot = computeMap();
-        }
-        this.defaultValue = defaultValue;
     }
 }
