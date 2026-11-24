@@ -144,9 +144,10 @@ tasks.processResources {
 
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
-    if (JavaVersion.current().isJava9Compatible) {
-        options.release.set(8)
-    }
+    options.release.set(when (this.name) {
+        "compileTestJava" -> 17
+        else -> 8
+    })
 }
 
 java {

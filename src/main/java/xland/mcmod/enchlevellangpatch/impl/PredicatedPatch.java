@@ -17,11 +17,11 @@ final class PredicatedPatch {
         this.langPatch = langPatch;
     }
 
-    public Predicate<String> getKeyPredicate() {
+    public Predicate<String> keyPredicate() {
         return keyPredicate;
     }
 
-    public EnchantmentLevelLangPatch getLangPatch() {
+    public EnchantmentLevelLangPatch langPatch() {
         return langPatch;
     }
 

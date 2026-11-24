@@ -256,7 +256,7 @@ public final class LangPatchImpl {
         @Nullable String interrupt(Predicate<String> keyPredicate, EnchantmentLevelLangPatch langPatch);
 
         @Nullable default String interrupt(PredicatedPatch patch) {
-            return interrupt(patch.getKeyPredicate(), patch.getLangPatch());
+            return interrupt(patch.keyPredicate(), patch.langPatch());
         }
     }
 }
