@@ -8,7 +8,7 @@ pluginManagement {
         maven("https://maven.fabricmc.net") {
             name = "Fabric"
         }
-//        mavenLocal()
+        mavenLocal()
     }
 }
 
@@ -17,3 +17,5 @@ plugins {
 }
 
 rootProject.name = "enchlevel-langpatch"
+
+includeBuild("build-logic")
