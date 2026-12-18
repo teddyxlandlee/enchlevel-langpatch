@@ -3,15 +3,14 @@ import com.google.common.hash.Hashing
 import me.modmuss50.mpp.ReleaseType
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.FieldVisitor
+import xland.gradle.fiij.v4.ForgeInitInjectorExtension
+import xland.gradle.fiij.v4.GenerateStubClassesTask
 import xland.gradle.fiij.v4.TargetEnvironmentSpec
-import java.io.DataOutputStream
 import java.io.OutputStream
 import java.time.Instant
-import java.time.ZonedDateTime
+import java.time.LocalDate
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
-import kotlin.io.encoding.Base64
-import kotlin.io.path.createParentDirectories
-import kotlin.io.path.outputStream
 
 buildscript {
     dependencies {
@@ -23,7 +22,7 @@ plugins {
     `java-library`
     idea
     id("me.modmuss50.mod-publish-plugin") version "2.2.1"
-    id("xland.gradle.forge-init-injector") version "4.0.0"
+    id("xland.gradle.forge-init-injector") version "4.0.1-alpha.2"
     `maven-publish`
 }
 
@@ -110,7 +109,7 @@ dependencies {
 
 forgeInitInjector {
     modId = "enchlevellangpatch"
-    stubPackage = "I_CDNx2L8vzK6E5HtDsRJ"
+    stubPackage = "iQKLY8UN8SD3HPK15L4xt"
     clientEntrypoint("xland/mcmod/enchlevellangpatch/impl/LangPatchImpl")
     targetEnvironments(TargetEnvironmentSpec.forge113..TargetEnvironmentSpec.forgeLatest)
     targetEnvironments(TargetEnvironmentSpec.allNeo())
@@ -236,113 +235,104 @@ tasks.jar {
 
 //<editor-fold desc="Template Packs" defaultstate="collapsed">
 object TemplatePacks {  // break implicit inner class declaration
-    abstract class PackTemplate @Inject constructor(@get:Input val templateId: String): Jar() {
-        private val stubModId = "lpstub_$templateId"
-        private companion object {
-            val dateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd")
-            val pkgEncoder = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL)
-
-            fun String.encodeBase64Identifier() = pkgEncoder.encode(encodeToByteArray()).replace('-', '$')
-            fun String.decodeBase64() = pkgEncoder.decode(this)
-            fun CopySpec.renameTo(s: String) = rename { s }
-        }
+    internal abstract class PackTemplate @Inject constructor(
+        @get:Input val templateId: String,
+        providers: ProviderFactory,
+        layout: ProjectLayout,
+    ): Jar() {
+        @get:Input
+        abstract val packVersion: Property<String>
 
         init {
-            description = "Generate $templateId pack"
-
-            val packVersion = run {
-                val time = dateFormatter.format(ZonedDateTime.now())
-                val patch = project.providers.gradleProperty("template_patch_number").getOrElse("0")
-                "$time.$patch"
-            }
-
-            val templateProperties = mapOf(
-                "pack_id" to stubModId,
-                "pack_version" to packVersion,
-                "pack_desc" to "Generated stub pack for enchlevel-langpatch: '$templateId'"
+            description = "Generate $templateId template pack"
+            packVersion.convention(
+                providers.gradleProperty("template_patch_number").orElse("0")
             )
-            inputs.properties(templateProperties)
-            from(project.file("pack_templates/fmj_templates.json")) {
-                renameTo("fabric.mod.json")
-                expand(templateProperties)
-            }
-            listOf("META-INF/mods.toml", "META-INF/neoforge.mods.toml").forEach { fn ->
-                from(project.file("pack_templates/modinfo_templates.toml")) {
-                    renameTo(fn)
-                    expand(templateProperties)
-                }
-            }
-
-            listOf("en_us", "zh_cn", "lzh").forEach { langCode ->
-                val targetFile = "assets/langpatch-generated-stubpack/lang/$langCode.json"
-                from(project.file("pack_templates/lang/$templateId.json")) {
-                    renameTo(targetFile)
-                }
-            }
-            from(project.file("pack_templates/pack.mcmeta")) {
-                renameTo("pack.mcmeta")
-            }
-
-            archiveFileName.convention(project.provider {
-                "lpstub-$templateId-$packVersion.jar"
+            archiveFileName.convention(packVersion.map { ver ->
+                "lpstub-$templateId-v${ver}.jar"
             })
+            destinationDirectory.set(layout.buildDirectory.dir("lpstub"))
 
-            genClass()
+            // target to src
+            val modMetaFiles = mapOf(
+                "META-INF/mods.toml" to TEMPLATE_PATH_FORGE,
+                "META-INF/neoforge.mods.toml" to TEMPLATE_PATH_FORGE,
+                "fabric.mod.json" to TEMPLATE_PATH_FABRIC,
+            )
 
-            destinationDirectory = project.layout.buildDirectory.dir("lpstub")
-        }
+            modMetaFiles.forEach { (target, src) ->
+                from(src) {
+                    rename { target }
+                    eachFile {
+                        // Legacy: yyyyMMdd.packVersion
+                        // Such change makes current version always newer than legacy versions semantically
+                        val semVer = "99999999.${packVersion.get()}+${timestamp()}"
 
-        fun genClass() {
-            val pkgName = "lpstub_${templateId.encodeBase64Identifier()}"
-            val classFile = project.layout.buildDirectory.dir("tmp/lpstub").map {
-                it.file("$pkgName.bin")
-            }
-            val className = "$pkgName/a"
-            val genClass = project.tasks.register("packTemplateModClass_$templateId") {
-                description = "Generate mod class for stub packs"
-                val parts = Triple(
-                    "yv66vgAAADQAEQE=", // ClassFile Header
-                    // CP#1: utf8 modId
-                    "AQ==", // Constant '1'
-                    // CP#2: utf8 className
-                    "BwACAQAQamF2YS9sYW5nL09iamVjdAcABAEAI0xuZXQvbWluZWNyYWZ0Zm9yZ2UvZm1sL2NvbW1" +
-                            "vbi9Nb2Q7AQAFdmFsdWUBAB5MbmV0L25lb2ZvcmdlZC9mbWwvY29tbW9uL01vZDsBAA" +
-                            "Y8aW5pdD4BAAMoKVYMAAkACgoABQALAQAJR2VuZXJhdGVkAQAEQ29kZQEAClNvdXJjZ" +
-                            "UZpbGUBABlSdW50aW1lVmlzaWJsZUFubm90YXRpb25zACEAAwAFAAAAAAABAAEACQAK" +
-                            "AAEADgAAABEAAQABAAAABSq3AAyxAAAAAAACAA8AAAACAA0AEAAAABQAAgAGAAEAB3M" +
-                            "AAQAIAAEAB3MAAQ==",    // Rest of classfile
-                )
-                doLast {
-                    with(classFile.get().asFile.toPath()) {
-                        createParentDirectories()
-                        DataOutputStream(outputStream()).use { o ->
-                            o.write(parts.first.decodeBase64())
-                            o.writeUTF(stubModId)
-                            o.write(parts.second.decodeBase64())
-                            o.writeUTF(className)
-                            o.write(parts.third.decodeBase64())
-                        }
-
+                        expand(mapOf(
+                            "pack_id" to modId(templateId),
+                            "pack_version" to semVer,
+                            "pack_desc" to "Generated stub pack for enchlevel-langpatch: '$templateId'",
+                        ))
                     }
                 }
             }
-            from(genClass) {
-                renameTo("$className.class")
+
+            from("pack_templates/pack.mcmeta") {
+                rename { "pack.mcmeta" }
+            }
+
+            listOf("en_us", "zh_cn", "lzh").forEach { langCode ->
+                val targetFile = "assets/lpstub/lang/$langCode.json"
+                from("pack_templates/langs/$templateId.json") {
+                    rename { targetFile }
+                }
             }
         }
     }
+
+
+    private const val TEMPLATE_PATH_FABRIC = "pack_templates/fmj_templates.json"
+    private const val TEMPLATE_PATH_FORGE = "pack_templates/modinfo_templates.toml"
+
+    internal fun modId(templateId: String) = "lpstub_$templateId"
+
+    private val dateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd")
+
+    private fun timestamp(): String = dateFormatter.format(LocalDate.now(ZoneOffset.UTC))
+
 }
 
-tasks.register<TemplatePacks.PackTemplate>("packAllArabic", "all_arabic")
-tasks.register<TemplatePacks.PackTemplate>("packAllRoman", "roman")
+fun registerPackTemplate(templateId: String): TaskProvider<out Jar> {
+    val packTemplateTask = tasks.register<TemplatePacks.PackTemplate>(
+        name = "createTemplatePackFor_$templateId",
+        templateId
+    )
+    val generateStubClassesTask = tasks.register<GenerateStubClassesTask>("genTemplatePackStubClassesFor_$templateId") {
+        description = "Generate stub classes for pack template $templateId"
+        outputDir.set(layout.buildDirectory.dir("tmp/$name"))
+        extension = objects.newInstance<ForgeInitInjectorExtension>().apply {
+            stubPackage = "lpstub2_$templateId"
+            modId = TemplatePacks.modId(templateId)
+            targetAllEnvironments()
+        }
+    }
+    packTemplateTask.configure {
+        from(generateStubClassesTask.flatMap { it.outputDir })
+    }
 
-tasks.register("templatePacks") {
+    return packTemplateTask
+}
+
+val packAllArabic = registerPackTemplate(templateId = "all_arabic")
+val packAllRoman = registerPackTemplate(templateId = "roman")
+
+val templatePacks = tasks.register("templatePacks") {
     description = "Generate stub packs"
-    dependsOn("packAllArabic", "packAllRoman")
+    dependsOn(packAllArabic, packAllRoman)
 }
 
 tasks.build {
-    dependsOn("templatePacks")
+    dependsOn(templatePacks)
 }
 //</editor-fold>
 
@@ -391,7 +381,7 @@ publishMods {
     }
 
     additionalFiles.from(
-        tasks["packAllArabic"], tasks["packAllRoman"]
+        packAllArabic, packAllRoman
     )
 }
 
