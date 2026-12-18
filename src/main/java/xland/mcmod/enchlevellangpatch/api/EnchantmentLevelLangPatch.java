@@ -75,8 +75,10 @@ public interface EnchantmentLevelLangPatch {
      *         {@code null}
      * @throws IllegalArgumentException if {@code num} is negative
      * @see #intToChinese(int, boolean, boolean)
+     *
+     * @since 3.13.0
      */
-    @API(status = API.Status.EXPERIMENTAL)
+    @API(status = API.Status.EXPERIMENTAL, since = "3.13.0")
     static String intToChinese(@Range(from = 0, to = Integer.MAX_VALUE) int num, boolean upper) {
         return intToChinese(num, upper, true);
     }
@@ -102,8 +104,10 @@ public interface EnchantmentLevelLangPatch {
      *         {@code null}
      * @throws IllegalArgumentException if {@code num} is negative
      * @see #intToChinese(int, boolean)
+     *
+     * @since 3.13.0
      */
-    @API(status = API.Status.EXPERIMENTAL)
+    @API(status = API.Status.EXPERIMENTAL, since = "3.13.0")
     static String intToChinese(@Range(from = 0, to = Integer.MAX_VALUE) int num, boolean upper, boolean enableCache) {
         int format = upper ? ChineseExchange.UPPER : ChineseExchange.NORMAL;
         if (enableCache || num < 256) {

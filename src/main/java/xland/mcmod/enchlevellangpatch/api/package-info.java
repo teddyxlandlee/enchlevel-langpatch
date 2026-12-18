@@ -47,7 +47,7 @@
  *     EnchantmentLevelLangPatch.registerEnchantmentPatch("my_mod_id:thai_numbers", patch);
  *     // If you want to apply it immediately:
  *     EnchantmentLevelLangPatchConfig.setCurrentEnchantmentHooks(patch);
- * }</pre></blockquote>
+ * }</pre>
  *
  * <h3>Note: 1.19.4+ implementation</h3>
  * <p>Since Minecraft 1.19.4, the game invokes the patch {@link EnchantmentLevelLangPatch#apply(java.util.Map, java.lang.String, java.lang.String)
