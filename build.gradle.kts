@@ -1,11 +1,17 @@
+import com.google.common.hash.HashCode
+import com.google.common.hash.Hashing
+import me.modmuss50.mpp.ReleaseType
+import org.objectweb.asm.ClassReader
+import org.objectweb.asm.FieldVisitor
+import xland.gradle.fiij.v4.TargetEnvironmentSpec
 import java.io.DataOutputStream
+import java.io.OutputStream
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import kotlin.io.encoding.Base64
 import kotlin.io.path.createParentDirectories
 import kotlin.io.path.outputStream
-import me.modmuss50.mpp.ReleaseType
 
 buildscript {
     dependencies {
@@ -17,7 +23,7 @@ plugins {
     `java-library`
     idea
     id("me.modmuss50.mod-publish-plugin") version "2.2.1"
-    id("xland.gradle.forge-init-injector") version "3.1.0"
+    id("xland.gradle.forge-init-injector") version "4.0.0"
     `maven-publish`
 }
 
@@ -105,9 +111,9 @@ dependencies {
 forgeInitInjector {
     modId = "enchlevellangpatch"
     stubPackage = "I_CDNx2L8vzK6E5HtDsRJ"
-    setClientEntrypoint("xland/mcmod/enchlevellangpatch/impl/LangPatchImpl")
-    neoFlag("pre_20_5", "post_20_5")
-    supportLegacyForgeLifecycle = true
+    clientEntrypoint("xland/mcmod/enchlevellangpatch/impl/LangPatchImpl")
+    targetEnvironments(TargetEnvironmentSpec.forge113..TargetEnvironmentSpec.forgeLatest)
+    targetEnvironments(TargetEnvironmentSpec.allNeo())
 }
 
 tasks.processResources {
@@ -117,29 +123,57 @@ tasks.processResources {
     }
 }
 
-tasks.register("checkValueTableSum") {
-    description = "Compile-time check ValueTable.txt SHA-256 sum"
-    val valueTableFile = file("src/main/resources/xland/mcmod/enchlevellangpatch/impl/ValueTable.txt")
+tasks {
     val expectedHash = "3c09cc78904fc47fd583b680ecfa9e2ad7370787ea149d843a56fb8f8c15c8d4"
 
-    @Suppress("UnstableApiUsage")
-    doLast {
-        val hasher = com.google.common.hash.Hashing.sha256().newHasher()
-        valueTableFile.inputStream().use { input ->
-            val buffer = ByteArray(8192)
-            var len: Int
-            while (input.read(buffer).also { len = it } != -1) {
-                hasher.putBytes(buffer, 0, len)
-            }
-            check(hasher.hash().toString() == expectedHash) {
-                "Hash mismatch"
-            }
+    processResources {
+        @Suppress("UnstableApiUsage")
+        val valueTable = destinationDirectory.file("xland/mcmod/enchlevellangpatch/impl/ValueTable.txt")
+        doLast {
+            // Compile-time check ValueTable.txt SHA-256 sum
+            val expected: HashCode = HashCode.fromString(expectedHash)
+            @Suppress("UnstableApiUsage")
+            val actual: HashCode = Hashing.sha256().newHasher().also { hasher ->
+                valueTable.get().asFile.inputStream().copyTo(object: OutputStream() {
+                    override fun write(b: Int) { hasher.putByte(b.toByte()) }
+                    override fun write(b: ByteArray, off: Int, len: Int) { hasher.putBytes(b, off, len) }
+                })
+            }.hash()
+            check(expected == actual) { "ValueTable.txt hash mismatch: expected '$expected', actual '$actual'" }
         }
     }
-}
 
-tasks.processResources {
-    finalizedBy("checkValueTableSum")
+    compileJava {
+        val classfileProvider = destinationDirectory.file("xland/mcmod/enchlevellangpatch/impl/ValueTableHolder.class")
+        doLast {
+            // Verify that the runtime constant HASH is identical to the compile-time checked SHA-256 sum
+            classfileProvider.get().asFile.readBytes()
+                .let { ClassReader(it) }
+                .accept(object: org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {
+                    private var visitedHashField: Boolean = false
+                    private var hashFieldValue: Any? = null
+
+                    override fun visitField(
+                        access: Int,
+                        name: String?,
+                        descriptor: String?,
+                        signature: String?,
+                        value: Any?
+                    ): FieldVisitor? {
+                        if ("HASH" == name && "Ljava/lang/String;" == descriptor) {
+                            visitedHashField = true
+                            hashFieldValue = value
+                        }
+                        return null
+                    }
+
+                    override fun visitEnd() {
+                        check(visitedHashField) { "String field HASH not found" }
+                        check(expectedHash == hashFieldValue) { "ValueTableHolder::HASH mismatch: expected '$expectedHash', actual '$hashFieldValue'" }
+                    }
+                }, ClassReader.SKIP_CODE or ClassReader.SKIP_DEBUG)
+        }
+    }
 }
 
 tasks.withType<JavaCompile>().configureEach {

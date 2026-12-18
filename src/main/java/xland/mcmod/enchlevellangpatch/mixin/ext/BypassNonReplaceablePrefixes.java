@@ -117,6 +117,7 @@ public class BypassNonReplaceablePrefixes implements AsmExtension<ClassNode> {
                         }
                         m.instructions.insert(methodInsnNode, list);
                         m.instructions.remove(methodInsnNode);
+                        return; // actually redundant because node.next is already null
                     }
                 }
             }
