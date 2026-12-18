@@ -111,7 +111,7 @@ forgeInitInjector {
     modId = "enchlevellangpatch"
     stubPackage = "iQKLY8UN8SD3HPK15L4xt"
     clientEntrypoint("xland/mcmod/enchlevellangpatch/impl/LangPatchImpl")
-    targetEnvironments(TargetEnvironmentSpec.forge113..TargetEnvironmentSpec.forgeLatest)
+    targetEnvironments(TargetEnvironmentSpec.allForge())
     targetEnvironments(TargetEnvironmentSpec.allNeo())
 }
 
