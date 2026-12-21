@@ -22,7 +22,7 @@ plugins {
     `java-library`
     idea
     id("me.modmuss50.mod-publish-plugin") version "2.2.1"
-    id("xland.gradle.forge-init-injector") version "4.0.1-alpha.2"
+    id("xland.gradle.forge-init-injector") version "4.0.1-alpha.5"
     `maven-publish`
 }
 

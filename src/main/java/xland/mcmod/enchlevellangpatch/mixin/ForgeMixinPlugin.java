@@ -14,7 +14,7 @@ public class ForgeMixinPlugin extends AbstractMixinPlugin {
 
     @Override
     public void onLoad(String mixinPackage) {
-        this.forgeVersion = ForgeVersion.getForgeVersionAsInt();
+        this.forgeVersion = ForgeVersion.get().getAsInt();
         appliesFallback = forgeVersion < 0 || forgeVersion >= ForgeVersion.V1194;
         initNames();
 
@@ -28,10 +28,10 @@ public class ForgeMixinPlugin extends AbstractMixinPlugin {
             targetMethodName = "getOrDefault";
             refMapName = null;
 
-            if (forgeVersion <= ForgeVersion.NEO_11 || forgeVersion > ForgeVersion.V121Z) {
+            if (forgeVersion < ForgeVersion.NEO_12 || forgeVersion > ForgeVersion.V264) {
                 appliesPutFieldGuardCheck = true;
             }
-            if (forgeVersion <= ForgeVersion.NEO_12 || forgeVersion > ForgeVersion.V263) {
+            if (forgeVersion <= ForgeVersion.NEO_12 || forgeVersion >= ForgeVersion.V263) {
                 bypassesNonReplaceablePrefixes = true;
             }
 
@@ -44,7 +44,6 @@ public class ForgeMixinPlugin extends AbstractMixinPlugin {
 
             // Coincidentally, `ImmutableMap` wrap happens the same time
             // `Locale` renames to `ClientLanguage`.
-            // @see AsmHook#langPatchHook(String, Map, String, boolean)
 
             // At the same time, net.minecraft.locale.Language #2477 becomes abstract,
             // and the internal map reference `field_74816_c` [private final "storage" #11487] gets removed.
