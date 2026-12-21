@@ -5,7 +5,8 @@
   "compatibilityLevel": "JAVA_8",
   "client": [
     "MixinTranslationStorage",
-    "MixinExternalLanguageMap"
+    "MixinExternalLanguageMap",
+    "MixinForgeI18n"
   ],
   "injectors": {
     "defaultRequire": 1

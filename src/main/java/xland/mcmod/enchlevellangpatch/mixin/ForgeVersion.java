@@ -160,6 +160,9 @@ abstract /*sealed*/ class ForgeVersion implements java.util.function.IntSupplier
             Object[] arr = (Object[]) lookup.unreflect(m).invoke();
             if (arr == null || arr.length == 0) throw new ArrayIndexOutOfBoundsException(0);
             return parse(String.valueOf(arr[0]), "Legacy Forge (1.12.2?)", false);
+            // Alternatively: static field net.minecraftforge.common.ForgeVersion majorVersion:I
+            // Proved to work since 1.7.10
+            // Semantically, is majorVersion (14) or minorVersion (23) what we want? No answer yet.
         } catch (ClassNotFoundException ignored) {
             // probably not Forge 1.12.2
         } catch (Throwable e) {
