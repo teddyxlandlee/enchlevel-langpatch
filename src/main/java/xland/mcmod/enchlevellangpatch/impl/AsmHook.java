@@ -1,8 +1,9 @@
 package xland.mcmod.enchlevellangpatch.impl;
 
 import com.google.common.base.Preconditions;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
+import com.google.common.collect.ImmutableMap;
+import org.jetbrains.annotations.ApiStatus;
+import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.Unmodifiable;
 import org.jspecify.annotations.Nullable;
 import xland.mcmod.enchlevellangpatch.api.EnchantmentLevelLangPatch;
@@ -11,11 +12,7 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
-import java.lang.invoke.CallSite;
-import java.lang.invoke.ConstantCallSite;
-import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodType;
-import java.nio.charset.StandardCharsets;
+import java.lang.invoke.*;
 import java.util.*;
 import java.util.function.Predicate;
 
@@ -67,154 +64,124 @@ public final class AsmHook {
         });
     }
 
-    private static final class GuardRefImpl {
-        private GuardRefImpl() {}
-
-        private static <T> T doCall(java.util.concurrent.Callable<T> callable, String errorMessage) {
-            try {
-                return callable.call();
-            } catch (Exception e) {
-                throw new IllegalStateException(errorMessage, e);
-            }
-        }
-
-        // In Java 8 classfile there is no nest host/members, so refEqual() is inaccessible from outer class
-        private static boolean refEqual(Object o1, Object o2) {
-            return o1 == o2;
-        }
-
-        static final MethodHandle refEqual = doCall(() -> lookup().findStatic(
-                GuardRefImpl.class, "refEqual", MethodType.methodType(boolean.class, Object.class, Object.class)
-        ), "Cannot access refEqual");
-
-        static final MethodHandle checkInstance = doCall(() -> publicLookup().findVirtual(
-                Class.class, "isInstance", MethodType.methodType(boolean.class, Object.class)
-        ), "Cannot find Class.isInstance()");
-
-        private static void logError(Logger logger, String errorMessage, Object obj) {
-            final String identity = obj.getClass().getName() + '@' + Integer.toHexString(obj.hashCode());
-            logger.error(new IncompatibleClassChangeError(errorMessage + ": " + identity));
-        }
-        static final MethodHandle logError = doCall(() -> lookup().findStatic(
-                GuardRefImpl.class, "logError", MethodType.methodType(void.class, Logger.class, String.class, Object.class)
-        ).bindTo(LogManager.getLogger(AsmHook.class)), "Cannot build logError");
-    }
-
-    @AsmEntrypoint
+    @Deprecated
+    @ApiStatus.ScheduledForRemoval(inVersion = "3.16")
     public static CallSite makeUnmodifiableView(Lookup ignoreLookup, String errorMessage, MethodType methodType,
                                                 MethodHandle fallback,
                                                 Object... checks) {
-        errorMessage = new String(Base64.getUrlDecoder().decode(errorMessage), StandardCharsets.UTF_8);
-        //<editor-fold desc="Parameter checks and casts">
-        /* methodType */
-        Preconditions.checkArgument(
-                methodType.parameterCount() == 1,
-                "Expected exact one argument, got: %s", methodType
-        );
-        final Class<?> paramType = methodType.parameterType(0);
-        Preconditions.checkArgument(
-                !paramType.isPrimitive(),
-                "Primitive argument is unsupported, got: %s", methodType
-        );
-        Preconditions.checkArgument(
-                methodType.returnType() == void.class ||
-                        methodType.returnType().isAssignableFrom(paramType),
-                "Return type must be void or assignable from the parameter, got: %s", methodType
-        );
-
-        /* fallback */
-        Preconditions.checkArgument(
-                methodType.returnType().isAssignableFrom(fallback.type().returnType()),
-                "Fallback return type must be assignable to the method, got handle: %s", fallback
-        );
-        Preconditions.checkArgument(
-                fallback.type().parameterCount() == 1 && fallback.type().parameterType(0).isAssignableFrom(paramType),
-                "Fallback parameter must be single and assignable from paramType, got handle: %s", fallback
-        );
-
-        /* checks */
-        final Deque<MethodHandle> guards = new ArrayDeque<>(checks.length);  // implicit null check
-        for (Object arg : checks) {
-            Preconditions.checkArgument(
-                    arg.getClass() == Class.class || arg instanceof MethodHandle,
-                    "A class or method handle is expected, got: %s", arg
-            );
-
-            if (arg instanceof MethodHandle) {
-                MethodHandle handle = (MethodHandle) arg;
-                Class<?> returnType = handle.type().returnType();
-                Preconditions.checkArgument(
-                        !returnType.isPrimitive() || returnType == boolean.class || returnType == Boolean.class,
-                        "Primitive return type is unsupported, got handle: %s", handle
-                );
-                // Support zero or one argument
-                switch (handle.type().parameterCount()) {
-                    case 0:
-                        handle = dropArguments(handle, 0, paramType);
-                        break;
-                    case 1:
-                        Preconditions.checkArgument(
-                                methodType.parameterType(0).isAssignableFrom(paramType),
-                                "Return type must be assignable from the parameter, got handle: %s", handle
-                        );
-                        break;
-                    default:
-                        throw new IllegalArgumentException("Expected handle to take zero or one arguments, got handle: " + handle);
-                }
-                if (returnType == Boolean.class) {
-                    handle = handle.asType(handle.type().changeReturnType(boolean.class));
-                }
-                guards.addLast(handle);
-            } else {
-                Preconditions.checkArgument(
-                        !((Class<?>) arg).isPrimitive(), "Primitive type check is unsupported, got: %s", arg
-                );
-                guards.addLast(GuardRefImpl.checkInstance.bindTo(arg));
-            }
-        }
-        //</editor-fold>
-
-        final MethodHandle success = identity(paramType).asType(methodType);
-        if (guards.isEmpty()) {
-            return new ConstantCallSite(success);
+        Objects.requireNonNull(errorMessage);
+        for (Object check : checks) {
+            Preconditions.checkArgument(check instanceof Class<?> || check instanceof MethodHandle);
         }
 
-        final MethodHandle logException = logException(fallback, errorMessage).asType(methodType);
-        final MethodHandle paramToObject = identity(paramType)
-                .asType(MethodType.methodType(Object.class, paramType));    // (T) -> O
-
-        MethodHandle ret = logException;
-
-        for (Iterator<MethodHandle> itr = guards.descendingIterator(); itr.hasNext();) {
-            MethodHandle process = itr.next();
-            MethodHandle test;
-            if (process.type().returnType() == boolean.class) {
-                test = process.asType(MethodType.methodType(boolean.class, paramType));
-            } else {
-                test = filterArguments(
-                        GuardRefImpl.refEqual, 1,
-                        process.asType(MethodType.methodType(Object.class, paramType))
-                );    // (Ref[O], UnmappedRef[T]) -> Z
-                test = foldArguments(test, paramToObject);    // (T) -> Z
-            }
-            ret = guardWithTest(test, success, ret);
-        }
-
-        return new ConstantCallSite(ret.asType(methodType));
+        return new ConstantCallSite(fallback.asType(methodType));
     }
 
-    private static MethodHandle logException(MethodHandle fallback, String errorMessage) {
-        return foldArguments(
-                fallback.asType(fallback.type().changeParameterType(0, Object.class)),
-                GuardRefImpl.logError.bindTo(errorMessage)
-        );
-    }
-
-    @AsmEntrypoint
+    @Deprecated
+    @ApiStatus.ScheduledForRemoval(inVersion = "3.16")
     public static boolean isCollectionsUnmodifiable(Map<?, ?> map) {
+        return isCollectionsUnmodifiableMap(map);
+    }
+
+    private static boolean isCollectionsUnmodifiableMap(Map<?, ?> map) {
         Map<?, ?> unmodifiable = Collections.unmodifiableMap(map);
         // unmodifiable.getClass() is exactly UnmodifiableMap and will not be its subclasses
         return (unmodifiable == map) || unmodifiable.getClass().isInstance(map);
+    }
+
+    @AsmEntrypoint
+    @ApiStatus.Experimental
+    @Contract("null->null; !null->!null")
+    public static <K, V> @Nullable Map<K, V> toUnmodifiableMap(@Nullable Map<? extends K, ? extends V> m) {
+        if (m == null) return null;
+        // Map.copyOf()
+        if (JdkUnmodifiableMaps.INSTANCE != null && JdkUnmodifiableMaps.INSTANCE.test(m)) return uncheckedCast(m);
+        // instanceof ImmutableMap, ImmutableSortedMap
+        if (m instanceof ImmutableMap) return uncheckedCast(m);
+        // instanceof Collections.Unmodifiable[*]Map; is Collections.empty[Sorted,Navigable]Map
+        if (isCollectionsUnmodifiableMap(m)) return uncheckedCast(m);
+        // is Collections.emptyMap()
+        if (m == Collections.EMPTY_MAP) return Collections.emptyMap();
+
+        return Collections.unmodifiableMap(m);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <K, V> Map<K, V> uncheckedCast(Map<? extends K, ? extends V> map) {
+        return (Map<K, V>) map;
+    }
+
+    private static final class JdkUnmodifiableMaps implements Predicate<Object> {
+        @Override
+        public boolean test(Object map) {
+            return mapN.isInstance(map) || map1.isInstance(map) || (map0 == null || map0.isInstance(map));
+        }
+
+        // use nullable to enhance constant folding
+        static final @Nullable JdkUnmodifiableMaps INSTANCE;
+        static {
+            try {
+                INSTANCE = computeInstance();
+            } catch (Throwable e) {
+                throw new ExceptionInInitializerError(e);
+            }
+        }
+
+        private final @Nullable Class<?> map0;
+        private final Class<?> map1;
+        private final Class<?> mapN;
+
+        private JdkUnmodifiableMaps(@Nullable Class<?> map0, Class<?> map1, Class<?> mapN) {
+            this.map0 = map0;
+            this.map1 = map1;
+            this.mapN = mapN;
+        }
+
+        private static JdkUnmodifiableMaps ofJdk9(Object map0, Object map1, Object mapN) {
+            // map0 instanceof Map0
+            return new JdkUnmodifiableMaps(map0.getClass(), map1.getClass(), mapN.getClass());
+        }
+
+        private static JdkUnmodifiableMaps ofJdk11(Object map0, Object map1) {
+            // map0 instanceof MapN, no need for a MapN instance
+            return new JdkUnmodifiableMaps(null, map1.getClass(), map0.getClass());
+        }
+
+        private static @Nullable JdkUnmodifiableMaps computeInstance() throws Throwable {
+            final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+
+            Object m1;
+            // try finding Map.of(K, V), introduced in Java 9. If not found, it must be Java 8.
+            try {
+                final MethodHandle invokeM1 = lookup.findStatic(Map.class, "of", MethodType.methodType(Map.class, Object.class, Object.class));
+                m1 = invokeM1.invoke("", "");
+            } catch (NoSuchMethodException e) {
+                return null;    // there is NO JdkUnmodifiableMap in this runtime
+            }
+
+            Object m0;
+            {
+                final MethodHandle invokeM0 = lookup.findStatic(Map.class, "of", MethodType.methodType(Map.class));
+                m0 = invokeM0.invoke();
+            }   // no try-catch, let it fail
+
+            // check java >= 11: existence of Class.getNestHost(): Class
+            try {
+                Class.class.getMethod("getNestHost");
+                // is jdk 11
+                return JdkUnmodifiableMaps.ofJdk11(m0, m1);
+            } catch (NoSuchMethodException e) {
+                // is jdk 9/10, where Map0 is a separate class
+                Object m2;
+                {
+                    final MethodHandle invokeM2 = lookup.findStatic(Map.class, "of", MethodType.methodType(
+                            Map.class, Object.class, Object.class, Object.class, Object.class
+                    ));
+                    m2 = invokeM2.invoke("", "", "1", "1");
+                }
+                return JdkUnmodifiableMaps.ofJdk9(m0, m1, m2);
+            }
+        }
     }
 
     private AsmHook() {}

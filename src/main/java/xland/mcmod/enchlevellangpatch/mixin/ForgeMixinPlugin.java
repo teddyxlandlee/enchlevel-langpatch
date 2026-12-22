@@ -3,12 +3,12 @@ package xland.mcmod.enchlevellangpatch.mixin;
 import org.apache.logging.log4j.LogManager;
 import org.jetbrains.annotations.Nullable;
 import org.objectweb.asm.tree.ClassNode;
-import org.objectweb.asm.tree.MethodNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import xland.mcmod.enchlevellangpatch.mixin.ext.AsmExtension;
 import xland.mcmod.enchlevellangpatch.mixin.ext.TransformForgeI18n;
 
-import java.util.NoSuchElementException;
+import java.util.AbstractMap;
+import java.util.Map;
 
 public class ForgeMixinPlugin extends AbstractMixinPlugin {
     // If in Neo environment: negative
@@ -77,7 +77,7 @@ public class ForgeMixinPlugin extends AbstractMixinPlugin {
             return false;
         }
         if (mixinClassName.endsWith(".MixinForgeI18n")) {
-            return forgeVersion > ForgeVersion.V112X;   // Forge, 1.13+
+            return forgeVersion > ForgeVersion.V112X || forgeVersion < 0;
         }
         return super.shouldApplyMixin(targetClassName, mixinClassName);
     }
@@ -93,21 +93,14 @@ public class ForgeMixinPlugin extends AbstractMixinPlugin {
     }
 
     @Override
-    protected void applyExternal(String targetClassName, ClassNode targetClass) {
-        MethodNode method = findMethod(targetClass, "func_135064_c", targetMethodDesc())
-                .findAny()
-                .orElseThrow(() -> new NoSuchElementException("func_135064_c is not found in " + targetClassName));
-        AsmTranslationStorage asm = new AsmTranslationStorage(
-                targetClassName, "field_74816_c",
-                /*fallback=*/false, /*unmodifiableWrap=*/true, /*guardPutField=*/false
-        );
-        asm.applyPatch(method);
+    protected Map.Entry<String, String> getExternalFieldAndMethod() {
+        return new AbstractMap.SimpleImmutableEntry<>("field_74816_c", "func_135064_c");
     }
 
     @Override
     public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
         super.postApply(targetClassName, targetClass, mixinClassName, mixinInfo);
-        if (!AsmExtension.applyWhenMatch(targetClass, mixinClassName.endsWith(".MixinForgeI18n"), TransformForgeI18n::new)) {
+        if (AsmExtension.applyFails(targetClass, mixinClassName.endsWith(".MixinForgeI18n"), TransformForgeI18n::new)) {
             LogManager.getLogger(this).warn("Failed to apply MixinForgeI18n");
         }
     }

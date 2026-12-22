@@ -2,89 +2,72 @@ package xland.mcmod.enchlevellangpatch.mixin.ext;
 
 import com.google.common.base.MoreObjects;
 import com.google.common.base.Preconditions;
-import com.google.common.collect.ImmutableMap;
 import org.jetbrains.annotations.ApiStatus;
-import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
-import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.*;
 import xland.mcmod.enchlevellangpatch.mixin.AsmTranslationStorage;
 
-import java.lang.invoke.CallSite;
-import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.MethodType;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
-import java.util.stream.Stream;
 
-public class PutFieldGuardCheck implements AsmExtension<MethodNode> {
+public class PutFieldGuardCheck implements AsmExtension<ClassNode> {
     private final String thisClassName;
+    private final String sourceFieldName;
     private final String viewFieldName;
+    private final boolean useComplexLogic;
 
-    public PutFieldGuardCheck(String thisClassName, String viewFieldName) {
+    public PutFieldGuardCheck(String thisClassName, String sourceFieldName, String viewFieldName, boolean useComplexLogic) {
         this.thisClassName = thisClassName;
+        this.sourceFieldName = sourceFieldName;
         this.viewFieldName = viewFieldName;
+        this.useComplexLogic = useComplexLogic;
     }
 
     @Override
-    public boolean applyPatch(MethodNode target) {
-        return applyPutFieldGuardCheck(target, thisClassName, viewFieldName);
+    public boolean applyPatch(ClassNode target) {
+        final Iterator<MethodNode> constructors = target.methods.stream()
+                .filter(m -> "<init>".equals(m.name))
+                .iterator();
+        if (!constructors.hasNext()) return false;
+
+        target.visitField(
+                Opcodes.ACC_PRIVATE | Opcodes.ACC_SYNTHETIC | Opcodes.ACC_FINAL,
+                viewFieldName, "Ljava/util/Map;", null, null
+        );
+
+        boolean injected = false;
+        while (constructors.hasNext()) {
+            injected |= applyPutFieldGuardCheck(constructors.next());
+        }
+        return injected;
     }
 
     @ApiStatus.Obsolete // will be made private
-    public static boolean applyPutFieldGuardCheck(MethodNode m, String thisClassName, String viewFieldName) {
-        final Handle bootstrapMethod = new Handle(
-                Opcodes.H_INVOKESTATIC, AsmTranslationStorage.HOOK_CLASS, "makeUnmodifiableView",
-                Type.getMethodDescriptor(
-                        Type.getType(CallSite.class),
-                        Type.getType(MethodHandles.Lookup.class), Type.getType(String.class), Type.getType(MethodType.class),
-                        Type.getType(MethodHandle.class), Type.getType(Object[].class)
-                ), false
-        );
-        final Type typeMap = Type.getType(Map.class);
-        final Type typeImmutableMap = Type.getType(ImmutableMap.class);
-        final List<? /*extends ConstantDesc*/> unmodifiableFilters = Arrays.asList(
-                // Map.copyOf(Map) : Map
-                new Handle(Opcodes.H_INVOKESTATIC, typeMap.getInternalName(), "copyOf", Type.getMethodDescriptor(typeMap, typeMap), true),
-                // instanceof ImmutableMap, ImmutableSortedMap
-                typeImmutableMap,
-                // instanceof Collections.Unmodifiable[*]Map
-                new Handle(Opcodes.H_INVOKESTATIC, AsmTranslationStorage.HOOK_CLASS, "isCollectionsUnmodifiable", Type.getMethodDescriptor(Type.BOOLEAN_TYPE, typeMap), false),
-                // is Collections.emptyMap()
-                new Handle(Opcodes.H_GETSTATIC, "java/util/Collections", "EMPTY_MAP", typeMap.getDescriptor(), false),
-                // is Collections.empty[Sorted,Navigable]Map()
-                new Handle(Opcodes.H_INVOKESTATIC, "java/util/Collections", "emptySortedMap", Type.getMethodDescriptor(Type.getType(SortedMap.class)), false)
-                // Other circumstances will not be considered
-        );
-        final Handle fallbackHandle = new Handle(Opcodes.H_INVOKESTATIC, "java/util/Collections", "unmodifiableMap", Type.getMethodDescriptor(typeMap, typeMap), false);
-
-        final Base64.Encoder base64Encoder = Base64.getUrlEncoder();
-
+    private boolean applyPutFieldGuardCheck(MethodNode m) {
         boolean injected = false;
         for (AbstractInsnNode node = m.instructions.getFirst(); node != null; node = node.getNext()) {
             if (node.getOpcode() == Opcodes.PUTFIELD) {     // implicitly instanceof FieldInsnNode
                 FieldInsnNode fieldNode = (FieldInsnNode) node;
-                if ("storage".equals(fieldNode.name)) {
-                    if (!typeMap.getDescriptor().equals(fieldNode.desc)) {
+                if (Objects.equals(sourceFieldName, fieldNode.name)) {
+                    if (!"Ljava/util/Map;".equals(fieldNode.desc)) {
                         throw new IllegalArgumentException("Unsupported storage field: " + fieldNode.desc);
                     }
                     final String owner = fieldNode.owner;
                     Preconditions.checkState(Objects.equals(owner, thisClassName), "storage::owner != this. Should not happen");
 
-                    final String errorMessage = String.format(
-                            "[LangPatch] field storage:Ljava/util/Map; (invoked in constructor%1$s) should be unmodifiable, got",
-                            m.desc
-                    );
-
                     InsnList list = new InsnList();
                     list.add(new InsnNode(Opcodes.DUP2));   // [this] | [storage]
-                    list.add(new InvokeDynamicInsnNode(
-                            base64Encoder.encodeToString(errorMessage.getBytes(StandardCharsets.UTF_8)),
-                            Type.getMethodDescriptor(typeMap, typeMap),
-                            bootstrapMethod, Stream.concat(Stream.of(fallbackHandle), unmodifiableFilters.stream()).toArray()
-                    ));
-                    list.add(new FieldInsnNode(Opcodes.PUTFIELD, owner, viewFieldName, typeMap.getDescriptor()));
+                    if (useComplexLogic) {
+                        list.add(new MethodInsnNode(
+                                Opcodes.INVOKESTATIC, AsmTranslationStorage.HOOK_CLASS,
+                                "toUnmodifiableMap", "(Ljava/util/Map;)Ljava/util/Map;", false
+                        ));
+                    } else {
+                        list.add(new MethodInsnNode(
+                                Opcodes.INVOKESTATIC, "java/util/Collections",
+                                "unmodifiableMap", "(Ljava/util/Map;)Ljava/util/Map;", false
+                        ));
+                    }
+                    list.add(new FieldInsnNode(Opcodes.PUTFIELD, owner, viewFieldName, "Ljava/util/Map;"));
                     m.instructions.insertBefore(fieldNode, list);
                     injected = true;
                 }
@@ -97,6 +80,7 @@ public class PutFieldGuardCheck implements AsmExtension<MethodNode> {
     public String toString() {
         return MoreObjects.toStringHelper("PutFieldGuardCheck")
                 .add("thisClassName", thisClassName)
+                .add("sourceFieldName", sourceFieldName)
                 .add("viewFieldName", viewFieldName)
                 .toString();
     }

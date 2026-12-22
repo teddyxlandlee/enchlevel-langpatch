@@ -23,14 +23,14 @@ public class LegacyTransformer implements IClassTransformer {
             case "net.minecraft.client.resources.Locale":
                 asm = new AsmTranslationStorage(
                         transformedName, "field_135032_a",
-                        /*fallback=*/false, /*unmodifiableWrap*/true, /*guardPutField=*/false
+                        /*fallback=*/false, /*preCallUnmodifiableWrap=*/true
                 );
                 targetMethod = "func_135026_c";
                 break;
             case "net.minecraft.util.text.translation.LanguageMap":
                 asm = new AsmTranslationStorage(
                         transformedName, "field_74816_c",
-                        /*fallback=*/false, /*unmodifiableWrap=*/true, /*guardPutField=*/false
+                        /*fallback=*/false, /*preCallUnmodifiableWrap=*/true
                 );
                 targetMethod = "func_135064_c";
                 break;
@@ -42,7 +42,6 @@ public class LegacyTransformer implements IClassTransformer {
         ClassNode node = new ClassNode();
         reader.accept(node, 0);
 
-//        System.out.println("Available methods: " + com.google.common.collect.Lists.transform(node.methods, m -> m.name + m.desc));
         MethodNode method = node.methods.stream()
                 .filter(m -> TARGET_METHOD_DESC.equals(m.desc) &&
                         targetMethod.equals(FMLDeobfuscatingRemapper.INSTANCE.mapMethodName(basicClassName, m.name, TARGET_METHOD_DESC))

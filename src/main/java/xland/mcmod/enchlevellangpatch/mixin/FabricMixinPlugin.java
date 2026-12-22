@@ -6,12 +6,8 @@ import net.fabricmc.loader.api.metadata.version.VersionPredicate;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
-import org.objectweb.asm.tree.ClassNode;
-import org.objectweb.asm.tree.MethodNode;
 
-import java.util.Locale;
-import java.util.NoSuchElementException;
-import java.util.Objects;
+import java.util.*;
 import java.util.function.Supplier;
 
 public class FabricMixinPlugin extends AbstractMixinPlugin {
@@ -172,16 +168,13 @@ public class FabricMixinPlugin extends AbstractMixinPlugin {
     private MappingEnvironment mappingEnv;
     private transient Version mcVersion;
 
-    private Version initVersion() {
-        ModContainer minecraft = FabricLoader.getInstance().getModContainer("minecraft").orElseThrow(() -> new NoSuchElementException("minecraft"));
-        Version minecraftVersion = minecraft.getMetadata().getVersion();
-        appliesFallback = V1194_ABOVE.get().test(minecraftVersion);
-        return minecraftVersion;
-    }
-
     @Override
     public void onLoad(String mixinPackage) {
-        mappingEnv = MappingEnvironment.detect(mcVersion = initVersion());
+        ModContainer minecraft = FabricLoader.getInstance().getModContainer("minecraft").orElseThrow(() -> new NoSuchElementException("minecraft"));
+        mcVersion = minecraft.getMetadata().getVersion();
+        appliesFallback = V1194_ABOVE.get().test(mcVersion);
+
+        mappingEnv = MappingEnvironment.detect(mcVersion);
         MappingResolver resolver = FabricLoader.getInstance().getMappingResolver();
 
         storageFieldName = mappingEnv.getStorageField(resolver);
@@ -232,20 +225,13 @@ public class FabricMixinPlugin extends AbstractMixinPlugin {
     }
 
     @Override
-    protected void applyExternal(String targetClassName, ClassNode targetClass) {
+    protected Map.Entry<String, String> getExternalFieldAndMethod() {
         final MappingResolver resolver = FabricLoader.getInstance().getMappingResolver();
 
         final String mappedMethodName = mappingEnv.getExternalTargetMethod(resolver, targetMethodDesc());
         final String mappedFieldName = mappingEnv.getExternalStorageField(resolver);
 
-        MethodNode method = findMethod(targetClass, mappedMethodName, targetMethodDesc())
-                .findAny()
-                .orElseThrow(() -> new NoSuchElementException(mappedMethodName + " is not found in " + targetClassName));
-        AsmTranslationStorage asm = new AsmTranslationStorage(
-                targetClassName, mappedFieldName,
-                /*fallback=*/false, /*unmodifiableWrap=*/true, /*guardPutField=*/false
-        );
-        asm.applyPatch(method);
+        return new AbstractMap.SimpleImmutableEntry<>(mappedFieldName, mappedMethodName);
     }
 
     @Override

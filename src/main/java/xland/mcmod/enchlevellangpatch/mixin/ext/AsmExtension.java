@@ -9,9 +9,8 @@ import java.util.function.Supplier;
 public interface AsmExtension<T> {
     boolean applyPatch(T target);
 
-    @SuppressWarnings("BooleanMethodIsAlwaysInverted")
-    static <T> boolean applyWhenMatch(T target, boolean condition, Supplier<? extends AsmExtension<T>> patch) {
-        if (!condition) return true;
-        return patch.get().applyPatch(target);
+    static <T> boolean applyFails(T target, boolean condition, Supplier<? extends AsmExtension<T>> patch) {
+        if (!condition) return false;
+        return !patch.get().applyPatch(target);
     }
 }

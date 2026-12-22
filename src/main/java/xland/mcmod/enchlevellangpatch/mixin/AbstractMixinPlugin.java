@@ -1,10 +1,8 @@
 package xland.mcmod.enchlevellangpatch.mixin;
 
-import com.google.common.base.Preconditions;
 import org.apache.logging.log4j.LogManager;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
@@ -20,8 +18,7 @@ abstract class AbstractMixinPlugin implements IMixinConfigPlugin {
     // >=1.19.4-
     protected boolean appliesFallback;
     protected boolean appliesUnmodifiableWrap;
-    // Injects an indy before putField.
-    // Fields must be moj-named.
+    // Injects a more complex wrap before putField.
     protected boolean appliesPutFieldGuardCheck;
     protected boolean bypassesNonReplaceablePrefixes;
     protected String storageFieldName;
@@ -77,34 +74,33 @@ abstract class AbstractMixinPlugin implements IMixinConfigPlugin {
     @Override
     public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
         if (mixinClassName.endsWith(MIXIN_TRANSLATION_STORAGE)) {
-            boolean appliesPutFieldGuardCheck0 = this.appliesPutFieldGuardCheck;
-            if (appliesPutFieldGuardCheck0) {
-                targetClass.visitField(
-                        Opcodes.ACC_PRIVATE | Opcodes.ACC_SYNTHETIC | Opcodes.ACC_FINAL,
-                        AsmTranslationStorage.unmodifiableViewFieldName, "Ljava/util/Map;", null, null
-                );
-                try {
-                    Iterator<MethodNode> iterator = findMethod(targetClass, "<init>", null).iterator();
-                    boolean injected = false;
-                    while (iterator.hasNext()) {
-                        injected |= PutFieldGuardCheck.applyPutFieldGuardCheck(iterator.next(), targetClass.name, AsmTranslationStorage.unmodifiableViewFieldName);
-                    }
-                    Preconditions.checkArgument(injected, "No putField found among constructor(s) of " + targetClassName);
-                } catch (Exception ex) {
-                    LogManager.getLogger(AbstractMixinPlugin.class).error("Exception while applying putFieldGuardCheck. This will be disabled.", ex);
-                    appliesPutFieldGuardCheck0 = false;
+            boolean applyPreCallUnmodifiableWrap = false;
+            String viewFieldName = this.storageFieldName;
+
+            if (this.appliesPutFieldGuardCheck || this.appliesUnmodifiableWrap) {
+                if (new PutFieldGuardCheck(
+                        targetClass.name, storageFieldName, AsmTranslationStorage.unmodifiableViewFieldName,
+                        /*useComplexLogic=*/this.appliesPutFieldGuardCheck
+                ).applyPatch(targetClass)) {
+                    viewFieldName = AsmTranslationStorage.unmodifiableViewFieldName;
+                } else {
+                    LogManager.getLogger(AbstractMixinPlugin.class).error(
+                            "Constructor with putField instruction to field 'storage' not found in {}",
+                            targetClassName
+                    );
+                    applyPreCallUnmodifiableWrap = true;
                 }
             }
 
-            MethodNode method = findMethod(targetClass, targetMethodName, targetMethodDesc())
+            final MethodNode method = findMethod(targetClass, targetMethodName, targetMethodDesc())
                     .findAny()
                     .orElseThrow(() -> new NoSuchElementException(
                             String.format("Method %s.%s:%s not found", targetClassName, targetMethodName, targetMethodDesc())
                     ));
-            AsmTranslationStorage asm = new AsmTranslationStorage(targetClassName, storageFieldName, appliesFallback, appliesUnmodifiableWrap, appliesPutFieldGuardCheck0);
+            AsmTranslationStorage asm = new AsmTranslationStorage(targetClassName, viewFieldName, this.appliesFallback, applyPreCallUnmodifiableWrap);
             asm.applyPatch(method);
 
-            if (!AsmExtension.applyWhenMatch(
+            if (AsmExtension.applyFails(
                     targetClass,
                     bypassesNonReplaceablePrefixes, BypassNonReplaceablePrefixes::new
             )) {
@@ -115,7 +111,22 @@ abstract class AbstractMixinPlugin implements IMixinConfigPlugin {
         }
     }
 
-    protected abstract void applyExternal(String targetClassName, ClassNode targetClass);
+    protected abstract Map.Entry<String, String> getExternalFieldAndMethod();
+
+    protected void applyExternal(String targetClassName, ClassNode targetClass) {
+        final Map.Entry<String, String> externalFieldAndMethod = getExternalFieldAndMethod();
+        final String fieldName = externalFieldAndMethod.getKey();
+        final String methodName = externalFieldAndMethod.getValue();
+
+        MethodNode method = findMethod(targetClass, methodName, targetMethodDesc())
+                .findAny()
+                .orElseThrow(() -> new NoSuchElementException(methodName + " is not found in " + targetClassName));
+        final AsmTranslationStorage asm = new AsmTranslationStorage(
+                targetClassName, fieldName,
+                /*fallback=*/false, /*preCallUnmodifiableWrap=*/true
+        );
+        asm.applyPatch(method);
+    }
 
     protected void printVersion() {
         LogManager.getLogger(this).info("Loading LangPatch Mixin plugin {}", this);
