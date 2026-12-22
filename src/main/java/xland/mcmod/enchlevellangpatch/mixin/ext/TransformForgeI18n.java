@@ -4,6 +4,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.*;
+import xland.mcmod.enchlevellangpatch.mixin.AsmTranslationStorage;
 
 import java.lang.reflect.Modifier;
 import java.util.Optional;
@@ -18,7 +19,7 @@ public class TransformForgeI18n implements AsmExtension<ClassNode> {
     *    }
     */
     @Override
-    public void accept(ClassNode classNode) {
+    public boolean applyPatch(ClassNode classNode) {
         Optional<MethodNode> optionalMethodNode = classNode.methods.stream()
                 .filter(m -> "getPattern".equals(m.name) &&
                         "(Ljava/lang/String;)Ljava/lang/String;".equals(m.desc) &&
@@ -29,7 +30,7 @@ public class TransformForgeI18n implements AsmExtension<ClassNode> {
                     "Static method not found in class {}: String getPattern(String). Is Forge environment corrupted?",
                     classNode.name
             );
-            return;
+            return false;
         } else if (!Modifier.isPublic(optionalMethodNode.get().access)) {
             LOGGER.warn(
                     "Method 'String {}.getPattern(String)' is static but not public. Is Forge environment corrupted?",
@@ -49,7 +50,7 @@ public class TransformForgeI18n implements AsmExtension<ClassNode> {
         }
         if (node == null) {
             LOGGER.warn("Map.getOrDefault() invocation not found in getPattern(). Is Forge environment corrupted?");
-            return;
+            return false;
         }
 
         InsnList before = new InsnList();
@@ -71,7 +72,7 @@ public class TransformForgeI18n implements AsmExtension<ClassNode> {
             // stack: [Map, String s1, String s2, String s1, Map, String s2]
             before.add(new MethodInsnNode(
                     Opcodes.INVOKESTATIC,
-                    "xland/mcmod/enchlevellangpatch/impl/AsmHook",
+                    AsmTranslationStorage.HOOK_CLASS,
                     "langPatchHookWithFallback",
                     "(Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;)Ljava/lang/String;",
                     false
@@ -94,5 +95,6 @@ public class TransformForgeI18n implements AsmExtension<ClassNode> {
         }
         optionalMethodNode.get().instructions.insertBefore(node, before);
         optionalMethodNode.get().maxStack = Math.max(8, optionalMethodNode.get().maxStack);
+        return true;
     }
 }

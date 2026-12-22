@@ -245,7 +245,7 @@ public class FabricMixinPlugin extends AbstractMixinPlugin {
                 targetClassName, mappedFieldName,
                 /*fallback=*/false, /*unmodifiableWrap=*/true, /*guardPutField=*/false
         );
-        asm.accept(method);
+        asm.applyPatch(method);
     }
 
     @Override

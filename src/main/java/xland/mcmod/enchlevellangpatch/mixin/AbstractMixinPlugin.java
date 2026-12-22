@@ -11,6 +11,7 @@ import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import xland.mcmod.enchlevellangpatch.mixin.ext.AsmExtension;
 import xland.mcmod.enchlevellangpatch.mixin.ext.BypassNonReplaceablePrefixes;
+import xland.mcmod.enchlevellangpatch.mixin.ext.PutFieldGuardCheck;
 
 import java.util.*;
 import java.util.stream.Stream;
@@ -86,11 +87,11 @@ abstract class AbstractMixinPlugin implements IMixinConfigPlugin {
                     Iterator<MethodNode> iterator = findMethod(targetClass, "<init>", null).iterator();
                     boolean injected = false;
                     while (iterator.hasNext()) {
-                        injected |= AsmTranslationStorage.applyPutFieldGuardCheck(iterator.next(), targetClass.name);
+                        injected |= PutFieldGuardCheck.applyPutFieldGuardCheck(iterator.next(), targetClass.name, AsmTranslationStorage.unmodifiableViewFieldName);
                     }
                     Preconditions.checkArgument(injected, "No putField found among constructor(s) of " + targetClassName);
                 } catch (Exception ex) {
-                    org.apache.logging.log4j.LogManager.getLogger().error("Exception while applying putFieldGuardCheck. This will be disabled.", ex);
+                    LogManager.getLogger(AbstractMixinPlugin.class).error("Exception while applying putFieldGuardCheck. This will be disabled.", ex);
                     appliesPutFieldGuardCheck0 = false;
                 }
             }
@@ -101,12 +102,14 @@ abstract class AbstractMixinPlugin implements IMixinConfigPlugin {
                             String.format("Method %s.%s:%s not found", targetClassName, targetMethodName, targetMethodDesc())
                     ));
             AsmTranslationStorage asm = new AsmTranslationStorage(targetClassName, storageFieldName, appliesFallback, appliesUnmodifiableWrap, appliesPutFieldGuardCheck0);
-            asm.accept(method);
+            asm.applyPatch(method);
 
-            AsmExtension.applyWhenMatch(
+            if (!AsmExtension.applyWhenMatch(
                     targetClass,
                     bypassesNonReplaceablePrefixes, BypassNonReplaceablePrefixes::new
-            );
+            )) {
+                LogManager.getLogger(AbstractMixinPlugin.class).warn("Failed to apply BypassNonReplaceablePrefixes");
+            }
         } else if (mixinClassName.endsWith(MIXIN_EXTERNAL_LANGUAGE_MAP)) {
             applyExternal(targetClassName, targetClass);
         }

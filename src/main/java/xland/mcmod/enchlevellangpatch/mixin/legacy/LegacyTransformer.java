@@ -51,7 +51,7 @@ public class LegacyTransformer implements IClassTransformer {
                 .orElseThrow(() -> new NoSuchElementException(String.format(
                         "Method not found: %s.%s:%s", transformedName, targetMethod, TARGET_METHOD_DESC
                 )));
-        asm.accept(method);
+        asm.applyPatch(method);
         // 1.12.2 has no `fallback` parameter, so the "injected header" won't be 3
         method.maxStack = Math.max(2, method.maxStack);
         //maxLocals: no change, since all allocations are on the stack

@@ -1,9 +1,11 @@
 package xland.mcmod.enchlevellangpatch.mixin;
 
+import org.apache.logging.log4j.LogManager;
 import org.jetbrains.annotations.Nullable;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
+import xland.mcmod.enchlevellangpatch.mixin.ext.AsmExtension;
 import xland.mcmod.enchlevellangpatch.mixin.ext.TransformForgeI18n;
 
 import java.util.NoSuchElementException;
@@ -99,14 +101,14 @@ public class ForgeMixinPlugin extends AbstractMixinPlugin {
                 targetClassName, "field_74816_c",
                 /*fallback=*/false, /*unmodifiableWrap=*/true, /*guardPutField=*/false
         );
-        asm.accept(method);
+        asm.applyPatch(method);
     }
 
     @Override
     public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
         super.postApply(targetClassName, targetClass, mixinClassName, mixinInfo);
-        if (mixinClassName.endsWith(".MixinForgeI18n")) {
-            new TransformForgeI18n().accept(targetClass);
+        if (!AsmExtension.applyWhenMatch(targetClass, mixinClassName.endsWith(".MixinForgeI18n"), TransformForgeI18n::new)) {
+            LogManager.getLogger(this).warn("Failed to apply MixinForgeI18n");
         }
     }
 

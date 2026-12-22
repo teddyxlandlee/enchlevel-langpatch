@@ -19,12 +19,12 @@ public class BypassNonReplaceablePrefixes implements AsmExtension<ClassNode> {
     private static final String IMPL_CLASS = "xland/mcmod/enchlevellangpatch/impl/NonReplaceablePrefixHook";
 
     @Override
-    public void accept(ClassNode classNode) {
-        if (Boolean.getBoolean(DISABLE_PROPERTY)) return;
+    public boolean applyPatch(ClassNode classNode) {
+        if (Boolean.getBoolean(DISABLE_PROPERTY)) return false;
 
         if (classNode.fields.stream().noneMatch(f -> FIELD_NAME.equals(f.name) && "Ljava/util/Set;".equals(f.desc) && Modifier.isStatic(f.access))) {
             // Do not probe
-            return;
+            return false;
         }
         final String ownerName = classNode.name;
         LOGGER.debug("Found {} in class {}", FIELD_NAME, ownerName);
@@ -35,6 +35,7 @@ public class BypassNonReplaceablePrefixes implements AsmExtension<ClassNode> {
                     LOGGER.debug("Patching method {}{} - inserting reset() call", m.name, m.desc);
                     m.instructions.insert(new MethodInsnNode(Opcodes.INVOKESTATIC, IMPL_CLASS, "reset", "()V", false));
                 });
+        boolean[] injected = new boolean[1];
 
         classNode.methods.forEach(m -> {
             AbstractInsnNode node= m.instructions.getFirst();
@@ -117,11 +118,13 @@ public class BypassNonReplaceablePrefixes implements AsmExtension<ClassNode> {
                         }
                         m.instructions.insert(methodInsnNode, list);
                         m.instructions.remove(methodInsnNode);
+                        injected[0] = true;
                         return; // actually redundant because node.next is already null
                     }
                 }
             }
         });
+        return injected[0];
     }
 
     private static final Set<String> LOG_METHODS_TO_DOWNGRADE = ImmutableSet.of(
