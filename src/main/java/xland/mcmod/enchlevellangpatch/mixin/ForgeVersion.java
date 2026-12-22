@@ -117,7 +117,7 @@ abstract /*sealed*/ class ForgeVersion implements java.util.function.IntSupplier
         if (fmlLoaderClass != null) {
             try {
                 Class<?> versionInfoClass = Class.forName("net.neoforged.fml.loading.VersionInfo");
-                MethodHandle handle = lookup.findStatic(fmlLoaderClass, "versionInfo", MethodType.methodType(fmlLoaderClass));
+                MethodHandle handle = lookup.findStatic(fmlLoaderClass, "versionInfo", MethodType.methodType(versionInfoClass));
                 handle = MethodHandles.filterReturnValue(handle, lookup.findVirtual(
                         versionInfoClass, "fmlVersion", MethodType.methodType(String.class)
                 ));
@@ -143,6 +143,7 @@ abstract /*sealed*/ class ForgeVersion implements java.util.function.IntSupplier
             final ForgeVersion parsed = parse(version, "Modern Forge (1.13+)", false);
 
             if (parsed instanceof Present && ((Present) parsed).getValue() == 1) {
+                // Implementation-Version of `fmlloader` is suspiciously '1.0' from 1.17 to 1.20.2
                 detectedSuspiciousOne = true;
             } else {
                 return parsed;
