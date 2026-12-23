@@ -30,11 +30,6 @@ base {
     archivesName.set(project.ext["archives_base_name"].toString())
 }
 
-java {
-    sourceCompatibility = JavaVersion.VERSION_1_8
-    targetCompatibility = JavaVersion.VERSION_1_8
-}
-
 group = project.ext["maven_group"]!!
 version = project.ext["mod_version"]!!
 
@@ -68,39 +63,45 @@ allprojects {
 // not forbidden.
 dependencies {
     implementation("net.fabricmc:fabric-loader:${project.ext["loader_version"]}")
-    @Suppress("VulnerableLibraries")
-    compileOnlyApi("com.google.guava:guava:21.0")
-    @Suppress("VulnerableLibraries")
-    implementation("com.google.code.gson:gson:2.8.0")   // used by MCF 1.12.2~1.17.1
-    implementation("it.unimi.dsi:fastutil:8.2.1")
-    implementation("org.apache.logging.log4j:log4j-api:2.8.1")
+    compileOnlyApi("com.google.guava:guava:33.5.0-jre") // used by MC 26.1-snapshot-1
+    implementation("com.google.code.gson:gson:2.13.2")  // used by MC 26.1-snapshot-1
+    implementation("it.unimi.dsi:fastutil:8.5.18")      // used by MC 26.1-snapshot-1
+    implementation("org.slf4j:slf4j-api:2.0.17")        // used by MC 26.1-snapshot-1
 
-    implementation("net.fabricmc:sponge-mixin:0.11.4+mixin.0.8.5") {
+    // used by Neo 26.1.0.0-alpha.4+snapshot-1
+    // Neo 26.1.0.19-beta uses 0.17.0+mixin.0.8.7
+    // Fabric Loader 0.19.0 uses 0.17.1+mixin.0.8.7
+    // Neo 26.1.2.71 & Fabric Loader 0.19.3 uses 0.17.3+mixin.0.8.7
+    // Forge uses upstream 0.8.7
+    implementation("net.fabricmc:sponge-mixin:0.16.5+mixin.0.8.7") {
         isTransitive = false
     }
 
-    // Used by MCF 1.12.2 (actually 5.2; source compiled under 6.2 works; 5.2 targets JDK 1.3
-    // where templates are unsupported)
-    @Suppress("VulnerableLibraries")
-    implementation("org.ow2.asm:asm:6.2")
-    implementation("org.ow2.asm:asm-tree:6.2")
-    @Suppress("VulnerableLibraries")
-    implementation("org.ow2.asm:asm-commons:6.2")
+    // used by Fabric Loader 0.19.0
+    // Neo & Forge uses 9.9.1
+    // Fabric Loader 0.19.3 uses 9.10.1
+    implementation("org.ow2.asm:asm:9.9")
+    implementation("org.ow2.asm:asm-tree:9.9")
+    implementation("org.ow2.asm:asm-commons:9.9")
+
+    // used by Neo 26.1.0.0-alpha.4+snapshot-1
+    implementation("net.neoforged.fancymodloader:loader:11.0.0") {
+        isTransitive = false
+    }
+
+    // used by Forge 26.1-62.0.9
+    implementation("net.minecraftforge:modlauncher:10.2.4") {
+        isTransitive = false
+    }
 
     compileOnlyApi("org.apiguardian:apiguardian-api:1.1.2")
     compileOnlyApi("org.jetbrains:annotations:26.1.0")
     compileOnlyApi("org.jspecify:jspecify:1.0.1")
     compileOnly("com.google.errorprone:error_prone_annotations:2.49.0")
-    runtimeOnly("org.apache.logging.log4j:log4j-core:2.26.1")
+    runtimeOnly("org.apache.logging.log4j:log4j-slf4j2-impl:2.25.2")
     runtimeOnly("com.google.guava:guava:33.8.0-jre")
     runtimeOnly("com.google.code.gson:gson:2.15.0")
 
-    compileOnly("net.minecraftforge:forge:1.12.2-14.23.5.2864:universal") {
-        isTransitive = false
-    }
-    compileOnly("net.minecraft:launchwrapper:1.12") {
-        isTransitive = false
-    }
 
     testImplementation(platform("org.junit:junit-bom:5.14.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
@@ -177,24 +178,18 @@ tasks {
 
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
-    options.release.set(when (this.name) {
-        "compileTestJava" -> 17
-        else -> 8
-    })
+    options.release = 25
 }
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(17)
+        languageVersion = JavaLanguageVersion.of(25)
+        vendor = JvmVendorSpec.MICROSOFT
     }
     withSourcesJar()
 }
 
 tasks.javadoc {
-    javadocTool = javaToolchains.javadocToolFor {
-        languageVersion = JavaLanguageVersion.of(25)
-        vendor = JvmVendorSpec.MICROSOFT
-    }
     isFailOnError = false
     options {
         locale = "en_US"    // this option is invalid in Java 17
@@ -228,8 +223,6 @@ tasks.jar {
         "Implementation-Version"   to project.version,
         "Implementation-Vendor"    to "teddyxlandlee",
         "Implementation-Timestamp" to Instant.now(),
-        "MixinConfigs"             to "ellp-forge.mixins.json", // for Forge FML
-        "FMLCorePlugin"            to "xland.mcmod.enchlevellangpatch.mixin.LegacyFMLPlugin",
     )
 }
 
@@ -341,14 +334,14 @@ publishMods {
     modLoaders.addAll("fabric", "forge", "neoforge", "quilt")
     type = providers.gradleProperty("release_type").map(ReleaseType::of)
     changelog = providers.gradleProperty("changelog")
-    displayName = "[1.12+/ALL] LangPatch ${project.version}"
+    displayName = "[26.1+/ALL] LangPatch ${project.version}"
 
     val supportedAncientVersions = listOf("1.13.2", "1.12.2")
 
     curseforge {
         projectId = "529854"
         minecraftVersionRange {
-            start = "1.14"
+            start = "26.1"
             end = "latest"
         }
         minecraftVersions.addAll(supportedAncientVersions)
@@ -360,23 +353,10 @@ publishMods {
     modrinth {
         projectId = "Lf4kDKU9"
         minecraftVersionRange {
-            start = "18w43b"    // the first version to have Fabric
+            start = "26.1"
             end = "latest"
             includeSnapshots = true
         }
-        accessToken = providers.environmentVariable("MODRINTH_TOKEN")
-    }
-
-    modrinth("modrinthLegacy") {
-        projectId = "Lf4kDKU9"
-        minecraftVersions = supportedAncientVersions
-
-        this@modrinth.modLoaders.also { loaders ->
-            loaders.add("forge")
-            loaders.add("legacy-fabric")
-            loaders.add("ornithe")
-        }
-        version = "${project.version}-for-legacy"
         accessToken = providers.environmentVariable("MODRINTH_TOKEN")
     }
 

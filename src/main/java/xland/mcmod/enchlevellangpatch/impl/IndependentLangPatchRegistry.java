@@ -72,7 +72,8 @@ public final class IndependentLangPatchRegistry {
     }
 
     private EnchantmentLevelLangPatch getCached(NamespacedKey id) {
-        return Objects.requireNonNull(snapshot).getOrDefault(id.toString(), defaultValue);
+        return ((Map<String, EnchantmentLevelLangPatch>) Objects.requireNonNull(snapshot))
+                .getOrDefault(id.toString(), defaultValue);
     }
 
     public NamespacedKey getId(@Nullable EnchantmentLevelLangPatch e) {
@@ -146,7 +147,6 @@ public final class IndependentLangPatchRegistry {
         }
     }
 
-    @SuppressWarnings("UnstableApiUsage")
     private ImmutableBiMap<String, EnchantmentLevelLangPatch> computeMap() {
         return this.map.entrySet().stream().collect(ImmutableBiMap.toImmutableBiMap(
                 e -> e.getKey().toString(),

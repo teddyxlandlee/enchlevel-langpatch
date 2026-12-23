@@ -126,19 +126,16 @@ final class NumResultCacheMap {
         }
     }
 
-    private static final class Segment {
-        private final FifoCache cache;
-
+    private record Segment(FifoCache cache) {
         Segment(int capacity) {
-            this.cache = new FifoCache(capacity);
-        }
+                this(new FifoCache(capacity));
+            }
 
         synchronized @Nullable String get(int k) {
             return cache.get(k);
         }
-
         synchronized String putIfAbsent(int k, String value) {
-            return cache.putIfAbsent(k, value);
-        }
+                return cache.putIfAbsent(k, value);
+            }
     }
 }

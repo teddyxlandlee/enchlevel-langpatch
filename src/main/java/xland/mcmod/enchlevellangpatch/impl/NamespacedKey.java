@@ -56,10 +56,9 @@ public final class NamespacedKey {
     public boolean equals(Object o) {
         if (this == o) {
             return true;
-        } else if (!(o instanceof NamespacedKey)) {
+        } else if (!(o instanceof NamespacedKey key)) {
             return false;
         } else {
-            NamespacedKey key = (NamespacedKey) o;
             return this.asString.equals(key.asString);
         }
     }

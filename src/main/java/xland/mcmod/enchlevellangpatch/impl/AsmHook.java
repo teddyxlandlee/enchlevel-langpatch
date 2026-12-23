@@ -111,7 +111,7 @@ public final class AsmHook {
     public static <K, V> @Nullable @UnmodifiableView Map<K, V> toUnmodifiableMap(@Nullable Map<? extends K, ? extends V> m) {
         if (m == null) return null;
         // Map.copyOf()
-        if (JdkUnmodifiableMaps.INSTANCE != null && JdkUnmodifiableMaps.INSTANCE.test(m)) return uncheckedCast(m);
+        if (JdkUnmodifiableMaps.INSTANCE.test(m)) return uncheckedCast(m);
         // instanceof ImmutableMap, ImmutableSortedMap
         if (m instanceof ImmutableMap) return uncheckedCast(m);
         // instanceof Collections.Unmodifiable[*]Map; is Collections.empty[Sorted,Navigable]Map
@@ -127,76 +127,17 @@ public final class AsmHook {
         return (Map<K, V>) map;
     }
 
-    private static final class JdkUnmodifiableMaps implements Predicate<Object> {
+    private record JdkUnmodifiableMaps(Class<?> map1, Class<?> mapN) implements Predicate<Object> {
         @Override
         public boolean test(Object map) {
-            return mapN.isInstance(map) || map1.isInstance(map) || (map0 != null && map0.isInstance(map));
+            return mapN.isInstance(map) || map1.isInstance(map);
         }
 
         // use nullable to enhance constant folding
-        static final @Nullable JdkUnmodifiableMaps INSTANCE;
-        static {
-            JdkUnmodifiableMaps instance;
-            try {
-                instance = computeInstance();
-            } catch (Throwable e) {
-                org.apache.logging.log4j.LogManager.getLogger(JdkUnmodifiableMaps.class).error(
-                        "JdkUnmodifiableMaps.INSTANCE compute failure, fallback to JDK1.8 logic. " +
-                                "JDK9 immutable collections will not be identified.",
-                        e
-                );
-                instance = null;
-            }
-            INSTANCE = instance;
-        }
-
-        private final @Nullable Class<?> map0;
-        private final Class<?> map1;
-        private final Class<?> mapN;
-
-        private JdkUnmodifiableMaps(@Nullable Class<?> map0, Class<?> map1, Class<?> mapN) {
-            this.map0 = map0;
-            this.map1 = map1;
-            this.mapN = mapN;
-        }
-
-        private static JdkUnmodifiableMaps of(Object map0, Object map1, Object map2) {
-            if (map0.getClass() == map2.getClass()) {
-                return new JdkUnmodifiableMaps(null, map1.getClass(), map0.getClass());
-            } else {
-                return new JdkUnmodifiableMaps(map0.getClass(), map1.getClass(), map2.getClass());
-            }
-        }
-
-        private static @Nullable JdkUnmodifiableMaps computeInstance() throws Throwable {
-            final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-
-            Object m1;
-            // try finding Map.of(K, V), introduced in Java 9. If not found, it must be Java 8.
-            try {
-                final MethodHandle invokeM1 = lookup.findStatic(Map.class, "of", MethodType.methodType(Map.class, Object.class, Object.class));
-                m1 = invokeM1.invoke("", "");
-            } catch (NoSuchMethodException e) {
-                return null;    // there is NO JdkUnmodifiableMap in this runtime
-            }
-
-            Object m0;
-            {
-                final MethodHandle invokeM0 = lookup.findStatic(Map.class, "of", MethodType.methodType(Map.class));
-                m0 = invokeM0.invoke();
-            }   // no try-catch, let it fail
-
-            Object m2;
-            {
-                final MethodHandle invokeM2 = lookup.findStatic(Map.class, "of", MethodType.methodType(
-                        Map.class, Object.class, Object.class, Object.class, Object.class
-                ));
-                m2 = invokeM2.invoke("", "", "1", "1");
-                // no try-catch, let it fail
-            }
-
-            return JdkUnmodifiableMaps.of(m0, m1, m2);
-        }
+        static final JdkUnmodifiableMaps INSTANCE = new JdkUnmodifiableMaps(
+                Map.of("", "").getClass(),
+                Map.of().getClass()
+        );
     }
 
     private AsmHook() {}

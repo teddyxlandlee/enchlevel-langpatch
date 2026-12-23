@@ -5,6 +5,7 @@ import com.google.common.hash.HashCode;
 import com.google.common.hash.Hashing;
 import com.google.common.hash.HashingInputStream;
 import org.jetbrains.annotations.VisibleForTesting;
+import org.slf4j.LoggerFactory;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -30,7 +31,6 @@ final class ValueTableHolder {
                 readFromStream(inputStream);
                 verifyValues();
             } else {
-                @SuppressWarnings("UnstableApiUsage")
                 final HashCode expectedHash = HashCode.fromString(HASH);
                 @SuppressWarnings("UnstableApiUsage")
                 final HashingInputStream hashingInputStream = new HashingInputStream(Hashing.sha256(), inputStream);
@@ -46,7 +46,7 @@ final class ValueTableHolder {
         } catch (IOException ex) {
             if (Debug.CACHE_CHECK == Debug.CACHE_CHECK_DISABLED) {
                 // No NPE/IllegalStateException could be thrown in this branch
-                org.apache.logging.log4j.LogManager.getLogger().error(
+                LoggerFactory.getLogger(ValueTableHolder.class).error(
                         "I/O error suppressed while reading ValueTable.txt, given that cache check is disabled. " +
                         "Nulls are undefined behavior.",
                         ex

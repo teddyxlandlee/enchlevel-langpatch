@@ -22,17 +22,10 @@ final class Debug {
     static final int CACHE_CHECK;
 
     static {
-        switch (System.getProperty(KEY_CACHE_CHECK, "").toLowerCase(Locale.ROOT)) {
-            case "disabled":
-                CACHE_CHECK = CACHE_CHECK_DISABLED;
-                break;
-            case "calc":
-                CACHE_CHECK = CACHE_CHECK_CALC;
-                break;
-            case "hash":
-            default:
-                CACHE_CHECK = CACHE_CHECK_HASH;
-                break;
-        }
+        CACHE_CHECK = switch (System.getProperty(KEY_CACHE_CHECK, "").toLowerCase(Locale.ROOT)) {
+            case "disabled" -> CACHE_CHECK_DISABLED;
+            case "calc" -> CACHE_CHECK_CALC;
+            default -> CACHE_CHECK_HASH;
+        };
     }
 }

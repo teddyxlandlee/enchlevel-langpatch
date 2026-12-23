@@ -1,14 +1,14 @@
 package xland.mcmod.enchlevellangpatch.api;
 
 import com.google.common.collect.BiMap;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
-import org.apache.logging.log4j.Marker;
-import org.apache.logging.log4j.MarkerManager;
 import org.apiguardian.api.API;
 import org.jetbrains.annotations.Unmodifiable;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.Marker;
+import org.slf4j.MarkerFactory;
 import xland.mcmod.enchlevellangpatch.impl.IndependentLangPatchRegistry;
 import xland.mcmod.enchlevellangpatch.impl.LangPatchImpl;
 import xland.mcmod.enchlevellangpatch.impl.NamespacedKey;
@@ -23,8 +23,8 @@ import xland.mcmod.enchlevellangpatch.impl.NamespacedKey;
 @API(status = API.Status.STABLE)
 @NullMarked
 public final class EnchantmentLevelLangPatchConfig {
-    private static final Logger LOGGER = LogManager.getLogger();
-    private static final Marker MARKER = MarkerManager.getMarker("LangPatch/Config");
+    private static final Logger LOGGER = LoggerFactory.getLogger(EnchantmentLevelLangPatchConfig.class);
+    private static final Marker MARKER = MarkerFactory.getMarker("LangPatch/Config");
 
     /**
      * A thread-safe storage for the ID of the current enchantment level and potion

@@ -14,6 +14,3 @@ iconFile='enchlevel-langpatch:icon.png'
 logoFile='assets/enchlevel-langpatch/icon.png'
 issueTrackerURL='https://github.com/teddyxlandlee/enchlevel-langpatch/issues'
 authors='teddyxlandlee'
-
-[[mixins]]
-config="ellp-neo.mixins.json"

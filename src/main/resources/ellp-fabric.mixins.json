@@ -2,10 +2,9 @@
   "required": true,
   "minVersion": "0.8",
   "package": "xland.mcmod.enchlevellangpatch.mixin.stub",
-  "compatibilityLevel": "JAVA_8",
+  "compatibilityLevel": "JAVA_25",
   "client": [
-    "MixinTranslationStorage",
-    "MixinExternalLanguageMap"
+    "MixinTranslationStorage"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -5,25 +5,9 @@ import xland.mcmod.enchlevellangpatch.api.EnchantmentLevelLangPatch;
 import java.util.Objects;
 import java.util.function.Predicate;
 
-final class PredicatedPatch {
-    private final Predicate<String> keyPredicate;
-    private final EnchantmentLevelLangPatch langPatch;
-
-    PredicatedPatch(Predicate<String> keyPredicate, EnchantmentLevelLangPatch langPatch) {
+record PredicatedPatch(Predicate<String> keyPredicate, EnchantmentLevelLangPatch langPatch) {
+    PredicatedPatch {
         Objects.requireNonNull(keyPredicate, "keyPredicate");
         Objects.requireNonNull(langPatch, "langPatch");
-
-        this.keyPredicate = keyPredicate;
-        this.langPatch = langPatch;
     }
-
-    public Predicate<String> keyPredicate() {
-        return keyPredicate;
-    }
-
-    public EnchantmentLevelLangPatch langPatch() {
-        return langPatch;
-    }
-
-    // no need for equals() and hashCode()
 }

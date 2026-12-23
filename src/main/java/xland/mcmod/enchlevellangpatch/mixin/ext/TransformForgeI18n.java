@@ -1,31 +1,23 @@
 package xland.mcmod.enchlevellangpatch.mixin.ext;
 
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import org.objectweb.asm.*;
 import org.objectweb.asm.tree.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import xland.mcmod.enchlevellangpatch.mixin.AsmTranslationStorage;
 
 import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.Objects;
-import java.util.stream.Collectors;
 
 public class TransformForgeI18n implements AsmExtension<ClassNode> {
-    private static final Logger LOGGER = LogManager.getLogger(TransformForgeI18n.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(TransformForgeI18n.class);
 
     /*
     * Target Method:
-    * - Forge / NeoForge FancyModLoader 1.0.0~1.0.17
+    * - Forge
     *    public static String getPattern(String patternName) {
     *        return i18n == null ? patternName : i18n.getOrDefault(patternName, patternName);
-    *    }
-    *
-    * - NeoForge FancyModLoader 2.0.0~3.0.23
-    *    public static String getPattern(String patternName, Supplier<String> fallback) {
-    *        if (i18n == null) return fallback.get();
-    *        String translated = i18n.get(patternName);
-    *        return translated == null ? fallback.get() : translated;
     *    }
     *
     * - NeoForge FancyModLoader 3.0.24+, net.neoforged.fml.i18n.FMLTranslations
@@ -50,7 +42,7 @@ public class TransformForgeI18n implements AsmExtension<ClassNode> {
                         );
                     }
                 })
-                .collect(Collectors.toList());
+                .toList();
         if (targetNodes.isEmpty()) {
             LOGGER.warn(
                     "Static method not found in class {}: String getPattern(String). Is Forge/Neo environment corrupted?",

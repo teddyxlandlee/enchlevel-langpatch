@@ -123,12 +123,12 @@ public final class ChineseExchange {
             // A zero is needed between sections if:
             // 1. One or more entire sections were skipped.
             // 2. The current section has leading zero digits.
-            if (result.length() > 0 && (skippedSection || section < 1000)) {
+            if (!result.isEmpty() && (skippedSection || section < 1000)) {
                 result.append(zero);
             }
 
             // Only omit the leading one in the highest significant section.
-            boolean omitOne = result.length() == 0
+            boolean omitOne = result.isEmpty()
                     && omitLeadingOneInTen
                     && section >= 10
                     && section < 20;

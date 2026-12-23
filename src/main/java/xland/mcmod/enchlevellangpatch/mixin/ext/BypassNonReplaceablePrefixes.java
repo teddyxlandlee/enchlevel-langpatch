@@ -1,12 +1,12 @@
 package xland.mcmod.enchlevellangpatch.mixin.ext;
 
 import com.google.common.collect.ImmutableSet;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
@@ -16,7 +16,7 @@ import java.util.Set;
 public class BypassNonReplaceablePrefixes implements AsmExtension<ClassNode> {
     private static final String FIELD_NAME = "NON_REPLACEABLE_PREFIXES";
     private static final String DISABLE_PROPERTY = "langpatch.asm.dontBypassNonReplaceablePrefixes";
-    private static final Logger LOGGER = LogManager.getLogger(BypassNonReplaceablePrefixes.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(BypassNonReplaceablePrefixes.class);
     private static final String IMPL_CLASS = "xland/mcmod/enchlevellangpatch/impl/NonReplaceablePrefixHook";
 
     @Override
@@ -67,8 +67,7 @@ public class BypassNonReplaceablePrefixes implements AsmExtension<ClassNode> {
             m.instructions.insert(noneMatchLabel, new FrameNode(Opcodes.F_SAME1, -1, null, 1, new Object[]{Opcodes.INTEGER}));
 
             for (; node != null; node = node.getNext()) {
-                if (node instanceof MethodInsnNode && node.getOpcode() != Opcodes.INVOKESTATIC) {
-                    MethodInsnNode methodInsnNode = (MethodInsnNode) node;
+                if (node instanceof MethodInsnNode methodInsnNode && node.getOpcode() != Opcodes.INVOKESTATIC) {
                     if ("org/slf4j/Logger".equals(methodInsnNode.owner) || "org/apache/logging/log4j/Logger".equals(methodInsnNode.owner)) {
                         final int firstStringArgIndex;
                         final Type[] ownerAndArgTypes;
@@ -133,6 +132,8 @@ public class BypassNonReplaceablePrefixes implements AsmExtension<ClassNode> {
                             }
                         }
                         m.instructions.insertBefore(methodInsnNode, list);
+
+                        m.maxStack = Math.max(ownerAndArgTypes.length + 1, m.maxStack);
                         injected[0] = true;
                         return; // actually redundant because node.next is already null
                     }
@@ -147,39 +148,21 @@ public class BypassNonReplaceablePrefixes implements AsmExtension<ClassNode> {
     );
 
     private static int getPopInstruction(Type type) {
-        switch (type.getSize()) {
-            case 1:
-                return Opcodes.POP;
-            case 2:
-                return Opcodes.POP2;
-            case 0:
-            default:
-                return Opcodes.NOP;
-        }
+        return switch (type.getSize()) {
+            case 1 -> Opcodes.POP;
+            case 2 -> Opcodes.POP2;
+            default -> Opcodes.NOP;
+        };
     }
 
     private static Object[] toFrameElements(Type[] types) {
-        return Arrays.stream(types).map(t -> {
-            switch (t.getSort()) {
-                case Type.OBJECT:
-                case Type.ARRAY:
-                    return t.getInternalName();
-                case Type.BOOLEAN:
-                case Type.CHAR:
-                case Type.BYTE:
-                case Type.SHORT:
-                case Type.INT:
-                    return Opcodes.INTEGER;
-                case Type.FLOAT:
-                    return Opcodes.FLOAT;
-                case Type.LONG:
-                    return Opcodes.LONG;
-                case Type.DOUBLE:
-                    return Opcodes.DOUBLE;
-                default:
-                    // VOID, METHOD
-                    throw new IllegalArgumentException("VOID or METHOD should not be on stacks/locals");
-            }
+        return Arrays.stream(types).map(t -> switch (t.getSort()) {
+            case Type.OBJECT, Type.ARRAY -> t.getInternalName();
+            case Type.BOOLEAN, Type.CHAR, Type.BYTE, Type.SHORT, Type.INT -> Opcodes.INTEGER;
+            case Type.FLOAT -> Opcodes.FLOAT;
+            case Type.LONG -> Opcodes.LONG;
+            case Type.DOUBLE -> Opcodes.DOUBLE;
+            default -> throw new IllegalArgumentException("VOID or METHOD should not be on stacks/locals");
         }).toArray();
     }
 }

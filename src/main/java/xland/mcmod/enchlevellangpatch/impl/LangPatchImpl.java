@@ -1,12 +1,12 @@
 package xland.mcmod.enchlevellangpatch.impl;
 
 import com.google.common.base.Preconditions;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
-import org.apache.logging.log4j.Marker;
-import org.apache.logging.log4j.MarkerManager;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.Marker;
+import org.slf4j.MarkerFactory;
 import xland.mcmod.enchlevellangpatch.api.EnchantmentLevelLangPatch;
 import xland.mcmod.enchlevellangpatch.api.EnchantmentLevelLangPatchConfig;
 
@@ -20,8 +20,8 @@ import static xland.mcmod.enchlevellangpatch.impl.NumberFormatUtil.formatLevel;
 
 public final class LangPatchImpl {
     private LangPatchImpl() {}
-    private static final Logger LOGGER = LogManager.getLogger();
-    private static final Marker MARKER = MarkerManager.getMarker("LangPatch/Impl");
+    private static final Logger LOGGER = LoggerFactory.getLogger(LangPatchImpl.class);
+    private static final Marker MARKER = MarkerFactory.getMarker("LangPatch/Impl");
 
     public static final String KEY_ENCHANTMENT_TYPE = "langpatch.conf.enchantment.default.type";
     public static final String KEY_ENCHANTMENT_OVERRIDE = "langpatch.conf.enchantment.override";
@@ -44,7 +44,7 @@ public final class LangPatchImpl {
                     if (t != null) return t;
                 }
 
-                int lvl = Integer.parseInt(key.substring(18));
+                int lvl = Integer.parseInt(key, 18, key.length() - 18, 10);
                 return configuredFormat(translationStorage, lvl, KEY_ENCHANTMENT_TYPE, KEY_ENCHANTMENT_FORMAT);
             };
 
@@ -56,7 +56,7 @@ public final class LangPatchImpl {
                     if (t != null) return t;
                 }
 
-                int lvl = Integer.parseInt(key.substring(15)) + 1;  // Level 2 is III
+                int lvl = 1 + Integer.parseInt(key, 15, key.length() - 15, 10);  // Level 2 is III
                 return configuredFormat(translationStorage, lvl, KEY_POTION_TYPE, KEY_POTION_FORMAT);
             };
 
@@ -73,36 +73,21 @@ public final class LangPatchImpl {
     private static @Nullable String configuredFormat(Map<String, String> translationStorage, int lvl, String configKey, String formatKey) {
         int cnMode;
         switch (translationStorage.getOrDefault(configKey, "").toLowerCase(Locale.ROOT)) {
-            case "simplified":
-            case "chinese":
-            case "zh_normal":
-                cnMode = ChineseExchange.NORMAL;
-                break;
+            case "simplified", "chinese", "zh_normal" -> cnMode = ChineseExchange.NORMAL;
+            case "traditional", "zh_upper" -> cnMode = ChineseExchange.UPPER;
 
-            case "traditional":
-            case "zh_upper":
-                cnMode = ChineseExchange.UPPER;
-                break;
-
-            case "numeral":
-            case "number":
-            case "numeric":
-            case "arabic":
-            case "":        // Community Voted: NUMERAL
-            case "null":    // Community Voted: NUMERAL
-            case "default": // Community Voted: NUMERAL
+            case "numeral", "number", "numeric", "arabic",
+                 // Community Voted: NUMERAL
+                 "", "null", "default" -> {
                 return safeFormat(translationStorage, formatKey, lvl);
+            }
 
-            case "skip":
-            case "skipped":
-            case "ignore":
-            case "ignored":
+            case "skip", "skipped", "ignore", "ignored" -> {
                 return null;    // Return `null` to skip
+            }
 
-            case "no":
-            case "roman":
-            default:
-                cnMode = -1;
+            // "roman", "no"
+            default -> cnMode = -1;
         }
 
         return safeFormat(translationStorage, formatKey, formatLevel(lvl, cnMode));
@@ -221,7 +206,7 @@ public final class LangPatchImpl {
         }
 
         LOGGER.debug(MARKER, "Applying Conf4");
-        Marker marker = MarkerManager.getMarker("LangPatch/Conf4");
+        Marker marker = MarkerFactory.getMarker("LangPatch/Conf4");
         final String e = provider.getEnchantmentConfig(), p = provider.getPotionConfig();
         if (e != null) {
             final EnchantmentLevelLangPatch patch = ENCHANTMENT_HOOK.get(NamespacedKey.of(e));
