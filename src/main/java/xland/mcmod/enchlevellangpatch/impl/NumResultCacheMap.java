@@ -91,10 +91,10 @@ final class NumResultCacheMap {
 
         FifoCache(int capacity) {
             this.capacity = capacity;
-            this.map = new Int2ObjectLinkedOpenHashMap<>(capacity);
+            this.map = new Int2ObjectLinkedOpenHashMap<>(capacity + 1);
         }
 
-        @UnknownNullability
+        @Nullable
         String get(int k) {
             return map.get(k);
         }
@@ -105,33 +105,22 @@ final class NumResultCacheMap {
          * mapping function from evicting an unrelated entry.
          */
         void put(int k, String value) {
-            if (map.containsKey(k)) {
-                // Preserve the original insertion position: FIFO never moves
-                // an entry on access.
-                map.put(k, value);
-                return;
-            }
-
-            if (map.size() >= capacity) {
+            if (map.putIfAbsent(k, value) == null && map.size() > capacity) {
                 map.removeFirst();
             }
-
-            map.put(k, value);
         }
 
         String putIfAbsent(int k, String value) {
             // Double-check: another thread may have inserted it while this
             // thread was computing the value outside the lock.
-            String existing = map.get(k);
+            String existing = map.putIfAbsent(k, value);
             if (existing != null) {
                 return existing;
             }
 
-            if (map.size() >= capacity) {
+            if (map.size() > capacity) {
                 map.removeFirst();
             }
-
-            map.put(k, value);
 
             return value;
         }

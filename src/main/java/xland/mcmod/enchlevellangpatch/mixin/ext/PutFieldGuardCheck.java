@@ -82,6 +82,7 @@ public class PutFieldGuardCheck implements AsmExtension<ClassNode> {
                 .add("thisClassName", thisClassName)
                 .add("sourceFieldName", sourceFieldName)
                 .add("viewFieldName", viewFieldName)
+                .add("useComplexLogic", useComplexLogic)
                 .toString();
     }
 }

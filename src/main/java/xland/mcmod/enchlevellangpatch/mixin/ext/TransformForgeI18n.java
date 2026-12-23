@@ -7,9 +7,6 @@ import org.objectweb.asm.tree.*;
 import xland.mcmod.enchlevellangpatch.mixin.AsmTranslationStorage;
 
 import java.lang.reflect.Modifier;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -159,22 +156,6 @@ public class TransformForgeI18n implements AsmExtension<ClassNode> {
             injected = true;
         }
 
-        if (Boolean.getBoolean("langpatch.internal.asm.dump.TransformForgeI18n")) {
-            try {
-                final Class<? extends ClassVisitor> c = Class.forName("org.objectweb.asm.util.CheckClassAdapter")
-                        .asSubclass(ClassVisitor.class);
-                ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
-                ClassVisitor n = c.getConstructor(ClassVisitor.class).newInstance(cw);
-                classNode.accept(n);
-                byte[] bytes = cw.toByteArray();
-
-                Path dump = Paths.get("/tmp", "ELLP_Dump", classNode.name + ".class");
-                Files.createDirectories(dump.getParent());
-                Files.write(dump, bytes);
-            } catch (Exception e) {
-                LOGGER.error("TransformForgeI18n dump failed", e);
-            }
-        }
         return injected;
     }
 

@@ -5,6 +5,7 @@ import com.google.common.collect.ImmutableMap;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.Unmodifiable;
+import org.jetbrains.annotations.UnmodifiableView;
 import org.jspecify.annotations.Nullable;
 import xland.mcmod.enchlevellangpatch.api.EnchantmentLevelLangPatch;
 
@@ -89,10 +90,25 @@ public final class AsmHook {
         return (unmodifiable == map) || unmodifiable.getClass().isInstance(map);
     }
 
+    /**
+     * Returns an unmodifiable view of the specified map.
+     *
+     * <p>If the specified map is already known to be unmodifiable,
+     * it may be returned directly. Otherwise, an unmodifiable
+     * view backed by the specified map is returned.
+     *
+     * <p>Unlike {@link Map#copyOf(Map)}, this method does not
+     * create an immutable snapshot and permits null keys and values
+     * if supported by the original map.
+     *
+     * @param m the map
+     * @return an unmodifiable view of the map, or {@code null}
+     *         if the specified map is {@code null}
+     */
     @AsmEntrypoint
     @ApiStatus.Experimental
     @Contract("null->null; !null->!null")
-    public static <K, V> @Nullable Map<K, V> toUnmodifiableMap(@Nullable Map<? extends K, ? extends V> m) {
+    public static <K, V> @Nullable @UnmodifiableView Map<K, V> toUnmodifiableMap(@Nullable Map<? extends K, ? extends V> m) {
         if (m == null) return null;
         // Map.copyOf()
         if (JdkUnmodifiableMaps.INSTANCE != null && JdkUnmodifiableMaps.INSTANCE.test(m)) return uncheckedCast(m);
@@ -114,17 +130,24 @@ public final class AsmHook {
     private static final class JdkUnmodifiableMaps implements Predicate<Object> {
         @Override
         public boolean test(Object map) {
-            return mapN.isInstance(map) || map1.isInstance(map) || (map0 == null || map0.isInstance(map));
+            return mapN.isInstance(map) || map1.isInstance(map) || (map0 != null && map0.isInstance(map));
         }
 
         // use nullable to enhance constant folding
         static final @Nullable JdkUnmodifiableMaps INSTANCE;
         static {
+            JdkUnmodifiableMaps instance;
             try {
-                INSTANCE = computeInstance();
+                instance = computeInstance();
             } catch (Throwable e) {
-                throw new ExceptionInInitializerError(e);
+                org.apache.logging.log4j.LogManager.getLogger(JdkUnmodifiableMaps.class).error(
+                        "JdkUnmodifiableMaps.INSTANCE compute failure, fallback to JDK1.8 logic. " +
+                                "JDK9 immutable collections will not be identified.",
+                        e
+                );
+                instance = null;
             }
+            INSTANCE = instance;
         }
 
         private final @Nullable Class<?> map0;
@@ -137,14 +160,12 @@ public final class AsmHook {
             this.mapN = mapN;
         }
 
-        private static JdkUnmodifiableMaps ofJdk9(Object map0, Object map1, Object mapN) {
-            // map0 instanceof Map0
-            return new JdkUnmodifiableMaps(map0.getClass(), map1.getClass(), mapN.getClass());
-        }
-
-        private static JdkUnmodifiableMaps ofJdk11(Object map0, Object map1) {
-            // map0 instanceof MapN, no need for a MapN instance
-            return new JdkUnmodifiableMaps(null, map1.getClass(), map0.getClass());
+        private static JdkUnmodifiableMaps of(Object map0, Object map1, Object map2) {
+            if (map0.getClass() == map2.getClass()) {
+                return new JdkUnmodifiableMaps(null, map1.getClass(), map0.getClass());
+            } else {
+                return new JdkUnmodifiableMaps(map0.getClass(), map1.getClass(), map2.getClass());
+            }
         }
 
         private static @Nullable JdkUnmodifiableMaps computeInstance() throws Throwable {
@@ -165,22 +186,16 @@ public final class AsmHook {
                 m0 = invokeM0.invoke();
             }   // no try-catch, let it fail
 
-            // check java >= 11: existence of Class.getNestHost(): Class
-            try {
-                Class.class.getMethod("getNestHost");
-                // is jdk 11
-                return JdkUnmodifiableMaps.ofJdk11(m0, m1);
-            } catch (NoSuchMethodException e) {
-                // is jdk 9/10, where Map0 is a separate class
-                Object m2;
-                {
-                    final MethodHandle invokeM2 = lookup.findStatic(Map.class, "of", MethodType.methodType(
-                            Map.class, Object.class, Object.class, Object.class, Object.class
-                    ));
-                    m2 = invokeM2.invoke("", "", "1", "1");
-                }
-                return JdkUnmodifiableMaps.ofJdk9(m0, m1, m2);
+            Object m2;
+            {
+                final MethodHandle invokeM2 = lookup.findStatic(Map.class, "of", MethodType.methodType(
+                        Map.class, Object.class, Object.class, Object.class, Object.class
+                ));
+                m2 = invokeM2.invoke("", "", "1", "1");
+                // no try-catch, let it fail
             }
+
+            return JdkUnmodifiableMaps.of(m0, m1, m2);
         }
     }
 

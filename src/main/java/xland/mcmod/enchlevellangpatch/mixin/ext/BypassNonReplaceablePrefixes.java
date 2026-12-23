@@ -9,6 +9,7 @@ import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.*;
 
 import java.lang.reflect.Modifier;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.Set;
 
@@ -63,28 +64,35 @@ public class BypassNonReplaceablePrefixes implements AsmExtension<ClassNode> {
             LOGGER.debug("Found Stream.noneMatch()");
             LabelNode noneMatchLabel = new LabelNode();
             m.instructions.insert(node, noneMatchLabel);
+            m.instructions.insert(noneMatchLabel, new FrameNode(Opcodes.F_SAME1, -1, null, 1, new Object[]{Opcodes.INTEGER}));
 
             for (; node != null; node = node.getNext()) {
                 if (node instanceof MethodInsnNode && node.getOpcode() != Opcodes.INVOKESTATIC) {
                     MethodInsnNode methodInsnNode = (MethodInsnNode) node;
                     if ("org/slf4j/Logger".equals(methodInsnNode.owner) || "org/apache/logging/log4j/Logger".equals(methodInsnNode.owner)) {
-                        Type[] argTypes = Type.getArgumentTypes(methodInsnNode.desc);
-                        int firstStringArg = -1;
-                        for (int i = 0; i < argTypes.length; i++) {
-                            if ("Ljava/lang/String;".equals(argTypes[i].getDescriptor())) {
-                                firstStringArg = i;
-                                break;
+                        final int firstStringArgIndex;
+                        final Type[] ownerAndArgTypes;
+                        {
+                            Type[] argTypes = Type.getArgumentTypes(methodInsnNode.desc);
+                            int firstStringArg = -1;
+                            for (int i = 0; i < argTypes.length; i++) {
+                                if ("Ljava/lang/String;".equals(argTypes[i].getDescriptor())) {
+                                    firstStringArg = i;
+                                    break;
+                                }
                             }
-                        }
-                        if (firstStringArg == -1) {
-                            LOGGER.error("Malformed Logger call: {}.{}{}", methodInsnNode.owner, methodInsnNode.name, methodInsnNode.desc);
-                            return;
-                        }
-                        LOGGER.debug("Found Logger call");
+                            if (firstStringArg == -1) {
+                                LOGGER.error("Malformed Logger call: {}.{}{}", methodInsnNode.owner, methodInsnNode.name, methodInsnNode.desc);
+                                return;
+                            }
+                            firstStringArgIndex = firstStringArg;
+                            LOGGER.debug("Found Logger call");
 
-                        Type[] newArgTypes = new Type[argTypes.length + 1];
-                        newArgTypes[0] = Type.getObjectType(methodInsnNode.owner);
-                        System.arraycopy(argTypes, 0, newArgTypes, 1, argTypes.length);
+                            ownerAndArgTypes = new Type[argTypes.length + 1];
+                            ownerAndArgTypes[0] = Type.getObjectType(methodInsnNode.owner);
+                            System.arraycopy(argTypes, 0, ownerAndArgTypes, 1, argTypes.length);
+                        }
+                        final Type returnType = Type.getReturnType(methodInsnNode.desc);
 
                         InsnList list = new InsnList();
                         {
@@ -95,29 +103,36 @@ public class BypassNonReplaceablePrefixes implements AsmExtension<ClassNode> {
                             list.add(new JumpInsnNode(Opcodes.IFNE, disabledPathNode));   // jump when isDisabled == true
                             list.add(new InvokeDynamicInsnNode(
                                     LOG_METHODS_TO_DOWNGRADE.contains(methodInsnNode.name) ? "info" : methodInsnNode.name,
-                                    Type.getMethodDescriptor(Type.getReturnType(methodInsnNode.desc), newArgTypes),
+                                    Type.getMethodDescriptor(returnType, ownerAndArgTypes),
                                     new Handle(
                                             Opcodes.H_INVOKESTATIC,
                                             IMPL_CLASS, "hackLogTemplate", "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;ILjava/lang/invoke/MethodHandle;)Ljava/lang/invoke/CallSite;",
                                             false
                                     ),
                                     // args
-                                    firstStringArg,
+                                    firstStringArgIndex,
                                     new Handle(
                                             Opcodes.H_INVOKESTATIC,
                                             IMPL_CLASS, "defaultHack", "(Ljava/lang/String;)Ljava/lang/String;",
                                             false
                                     )
                             ));
+                            // if the Logger method returns non-void value, we must pop them in case stack frame mismatch
+                            list.add(new InsnNode(getPopInstruction(returnType)));
                             list.add(new InsnNode(Opcodes.ICONST_1));   // noneMatch = true, pretend to bypass blacklist
                             list.add(new JumpInsnNode(Opcodes.GOTO, noneMatchLabel));
                             list.add(disabledPathNode);
-                            list.add(new MethodInsnNode(
-                                    methodInsnNode.getOpcode(), methodInsnNode.owner, methodInsnNode.name, methodInsnNode.desc, methodInsnNode.itf
-                            )); // copy of original invocation
+                            // we actually do not need to compute frames on our own, but let's do it anyway
+                            {
+                                Type[] argumentTypes = Type.getArgumentTypes(m.desc);
+                                list.add(new FrameNode(
+                                        Opcodes.F_FULL,
+                                        argumentTypes.length, toFrameElements(argumentTypes),
+                                        ownerAndArgTypes.length, toFrameElements(ownerAndArgTypes)
+                                ));
+                            }
                         }
-                        m.instructions.insert(methodInsnNode, list);
-                        m.instructions.remove(methodInsnNode);
+                        m.instructions.insertBefore(methodInsnNode, list);
                         injected[0] = true;
                         return; // actually redundant because node.next is already null
                     }
@@ -130,4 +145,41 @@ public class BypassNonReplaceablePrefixes implements AsmExtension<ClassNode> {
     private static final Set<String> LOG_METHODS_TO_DOWNGRADE = ImmutableSet.of(
             "warn", "warning", "error", "fatal"
     );
+
+    private static int getPopInstruction(Type type) {
+        switch (type.getSize()) {
+            case 1:
+                return Opcodes.POP;
+            case 2:
+                return Opcodes.POP2;
+            case 0:
+            default:
+                return Opcodes.NOP;
+        }
+    }
+
+    private static Object[] toFrameElements(Type[] types) {
+        return Arrays.stream(types).map(t -> {
+            switch (t.getSort()) {
+                case Type.OBJECT:
+                case Type.ARRAY:
+                    return t.getInternalName();
+                case Type.BOOLEAN:
+                case Type.CHAR:
+                case Type.BYTE:
+                case Type.SHORT:
+                case Type.INT:
+                    return Opcodes.INTEGER;
+                case Type.FLOAT:
+                    return Opcodes.FLOAT;
+                case Type.LONG:
+                    return Opcodes.LONG;
+                case Type.DOUBLE:
+                    return Opcodes.DOUBLE;
+                default:
+                    // VOID, METHOD
+                    throw new IllegalArgumentException("VOID or METHOD should not be on stacks/locals");
+            }
+        }).toArray();
+    }
 }
