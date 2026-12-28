@@ -10,16 +10,16 @@ import java.util.regex.Pattern;
 @NotNullByDefault
 public final class NamespacedKey {
     private static final Pattern NS_PATTERN, PATH_PATTERN;
-    private final String asString;
+    private final String canonicalString;
 
     public NamespacedKey(String namespace, String path) throws IllegalArgumentException {
         validate(namespace, path);
-        this.asString = namespace + ':' + path;
+        this.canonicalString = namespace + ':' + path;
     }
 
     // Trusted implementation
     private NamespacedKey(String s) {
-        this.asString = s;
+        this.canonicalString = s;
     }
 
     private static void validate(CharSequence namespace, CharSequence path) {
@@ -37,19 +37,19 @@ public final class NamespacedKey {
 
     @SuppressWarnings("unused")
     public String getNamespace() {
-        int i = asString.indexOf(':');
-        return asString.substring(0, i);
+        int i = canonicalString.indexOf(':');
+        return canonicalString.substring(0, i);
     }
 
     @SuppressWarnings("unused")
     public String getPath() {
-        int i = asString.indexOf(':');
-        return asString.substring(i + 1);
+        int i = canonicalString.indexOf(':');
+        return canonicalString.substring(i + 1);
     }
 
     @Override
     public String toString() {
-        return asString;
+        return canonicalString;
     }
 
     @Override
@@ -60,13 +60,13 @@ public final class NamespacedKey {
             return false;
         } else {
             NamespacedKey key = (NamespacedKey) o;
-            return this.asString.equals(key.asString);
+            return this.canonicalString.equals(key.canonicalString);
         }
     }
 
     @Override
     public int hashCode() {
-        return asString.hashCode();
+        return canonicalString.hashCode();
     }
 
     static {

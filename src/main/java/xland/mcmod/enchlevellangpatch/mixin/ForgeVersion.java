@@ -38,6 +38,7 @@ abstract /*sealed*/ class ForgeVersion implements java.util.function.IntSupplier
      * The last known version where put-field guard does not need to be applied.
      */
     static final int V264 = 67;
+    static final int LAST_PUT_FIELD_SAFE_FORGE = V264;
 
     /**
      * FancyModLoader for MC 26.3, where {@code ClientLanguage.NON_REPLACEABLE_PREFIXES},
@@ -47,6 +48,7 @@ abstract /*sealed*/ class ForgeVersion implements java.util.function.IntSupplier
      * be applied.
      */
     static final int NEO_12 = ~12;
+    static final int LAST_PUT_FIELD_SAFE_NEO = NEO_12;
 
     private ForgeVersion() {}
 

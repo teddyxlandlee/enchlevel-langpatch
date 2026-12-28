@@ -32,7 +32,7 @@ public class ForgeMixinPlugin extends AbstractMixinPlugin {
             targetMethodName = "getOrDefault";
             refMapName = null;
 
-            if (forgeVersion < ForgeVersion.NEO_12 || forgeVersion > ForgeVersion.V264) {
+            if (forgeVersion < ForgeVersion.LAST_PUT_FIELD_SAFE_NEO || forgeVersion > ForgeVersion.LAST_PUT_FIELD_SAFE_FORGE) {
                 appliesPutFieldGuardCheck = true;
             }
             if (forgeVersion <= ForgeVersion.NEO_12 || forgeVersion >= ForgeVersion.V263) {
@@ -77,7 +77,8 @@ public class ForgeMixinPlugin extends AbstractMixinPlugin {
             return false;
         }
         if (mixinClassName.endsWith(".MixinForgeI18n")) {
-            return forgeVersion > ForgeVersion.V112X || forgeVersion < 0;
+//            return forgeVersion > ForgeVersion.V112X || forgeVersion < 0;
+            return true;    // we've already excluded 1.12.x from Mixin logic
         }
         return super.shouldApplyMixin(targetClassName, mixinClassName);
     }
