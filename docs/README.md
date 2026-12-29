@@ -21,8 +21,8 @@ With the patch:
 ![Sharpness 100](https://i.loli.net/2021/10/04/lg6X5otEKYHqWVi.png)
 
 ## Common alternative formats
-* Want pure arabic numerals (e.g. Sharpness 5)? [Download Stub Mod](https://cdn.modrinth.com/data/Lf4kDKU9/versions/1EKfo2Mc/lpstub-all_arabic-20251209.2.jar)
-* Want roman numerals (e.g. Sharpness XXV)? [Download Stub Mod](https://cdn.modrinth.com/data/Lf4kDKU9/versions/1EKfo2Mc/lpstub-roman-20251209.2.jar)
+* Want pure arabic numerals (e.g. Sharpness 5)? [Download Stub Mod](https://cdn.modrinth.com/data/Lf4kDKU9/versions/ZkOQMYl0/lpstub-all_arabic-v5.jar?mr_download_reason=standalone)
+* Want roman numerals (e.g. Sharpness XXV)? [Download Stub Mod](https://cdn.modrinth.com/data/Lf4kDKU9/versions/ZkOQMYl0/lpstub-roman-v5.jar?mr_download_reason=standalone)
 
 These stub mods should be loaded *with* LangPatch itself. 
 
@@ -64,7 +64,7 @@ repositories {
 }
 
 dependencies {
-    compileOnly "xland.mcmod:enchlevel-langpatch:3.9.1"
+    compileOnly "xland.mcmod:enchlevel-langpatch:3.13.4"
 }
 ```
 
