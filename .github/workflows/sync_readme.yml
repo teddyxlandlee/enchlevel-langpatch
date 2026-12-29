@@ -18,4 +18,4 @@ jobs:
       - name: Run sync_readme.sh
         run: bash ./sync_readme.sh
         env:
-          MR_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          MR_TOKEN: ${{ secrets.MODRINTH_TOKEN_SYNC_README }}
